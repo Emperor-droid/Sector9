@@ -1,13 +1,52 @@
 /* SECTOR NINE — Web App Game Engine & PeerJS Lobby */
 
 const ROLES = {
-  engineer:      { name: "Engineer",      color: "#f59e0b", passive: "1/turn: Free Shield in your room.", sig: { id: "reinforce", name: "Reinforce", desc: "+1 Energy, +1 Shield", art: "assets/card_3.jpg", cost: 0, effects: { energy: 1, shield: 1 } } },
-  medic:         { name: "Medic",         color: "#10b981", passive: "Clear or Assist up to 1 room away.", sig: { id: "triage", name: "Triage", desc: "Clear 1 Threat, Draw 1", art: "assets/room_2.jpg", cost: 0, effects: { clear: 1, draw: 1 } } },
-  pilot:         { name: "Pilot",         color: "#38bdf8", passive: "First Move each turn is FREE.", sig: { id: "evade", name: "Evade", desc: "Move 1, Draw 1", art: "assets/card_1.jpg", cost: 0, effects: { move: 1, draw: 1 } } },
-  tactician:     { name: "Tactician",     color: "#f43f5e", passive: "Clear 2+ Threat in a turn: +1 Energy.", sig: { id: "sweep", name: "Sweep", desc: "Clear 2 Threat", art: "assets/card_2.jpg", cost: 0, effects: { clear: 2 } } },
-  hacker:        { name: "Hacker",        color: "#2dd4bf", passive: "1/turn: Peek top 2 Threats & unlock adjacent room.", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
-  quartermaster: { name: "Quartermaster", color: "#a78bfa", passive: "All Market cards cost -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } }
+  engineer:      { name: "Engineer",      color: "#f59e0b", avatar: "assets/role_engineer.jpg",      passive: "1/turn: Free Shield in your room.", sig: { id: "reinforce", name: "Reinforce", desc: "+1 Energy, +1 Shield", art: "assets/card_3.jpg", cost: 0, effects: { energy: 1, shield: 1 } } },
+  medic:         { name: "Medic",         color: "#10b981", avatar: "assets/role_medic.jpg",         passive: "Clear or Assist up to 1 room away.", sig: { id: "triage", name: "Triage", desc: "Clear 1 Threat, Draw 1", art: "assets/room_2.jpg", cost: 0, effects: { clear: 1, draw: 1 } } },
+  pilot:         { name: "Pilot",         color: "#38bdf8", avatar: "assets/role_pilot.jpg",         passive: "First Move each turn is FREE.", sig: { id: "evade", name: "Evade", desc: "Move 1, Draw 1", art: "assets/card_1.jpg", cost: 0, effects: { move: 1, draw: 1 } } },
+  tactician:     { name: "Tactician",     color: "#f43f5e", avatar: "assets/role_tactician.jpg",     passive: "Clear 2+ Threat in a turn: +1 Energy.", sig: { id: "sweep", name: "Sweep", desc: "Clear 2 Threat", art: "assets/card_2.jpg", cost: 0, effects: { clear: 2 } } },
+  hacker:        { name: "Hacker",        color: "#2dd4bf", avatar: "assets/role_hacker.jpg",        passive: "1/turn: Peek top 2 Threats & unlock adjacent room.", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
+  quartermaster: { name: "Quartermaster", color: "#a78bfa", avatar: "assets/role_quartermaster.jpg", passive: "All Market cards cost -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } }
 };
+
+const SVG_ICONS = {
+  shield: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2L4 5v6c0 5.5 3.4 10.3 8 11.9 4.6-1.6 8-6.4 8-11.9V5l-8-3z"/></svg>`,
+  egg: `<svg class="svg-ico" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.5 2 5 8.5 5 14a7 7 0 0 0 14 0c0-5.5-3.5-12-7-12zm-2 10a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>`,
+  lock: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+  data: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="3"/></svg>`,
+  breached: `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 2L2 20h20L12 2z"/><line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17" r="1" fill="currentColor"/></svg>`
+};
+
+let sfxEnabled = true;
+let _audioCtx = null;
+function playSfx(kind) {
+  if (!sfxEnabled) return;
+  try {
+    if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = _audioCtx;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (kind === "click") {
+      o.type = "sine"; o.frequency.setValueAtTime(520, now); o.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+      g.gain.setValueAtTime(0.06, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      o.start(now); o.stop(now + 0.07);
+    } else if (kind === "buy") {
+      o.type = "triangle"; o.frequency.setValueAtTime(440, now); o.frequency.setValueAtTime(660, now + 0.06);
+      g.gain.setValueAtTime(0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      o.start(now); o.stop(now + 0.14);
+    } else if (kind === "overload") {
+      o.type = "sawtooth"; o.frequency.setValueAtTime(180, now); o.frequency.linearRampToValueAtTime(95, now + 0.25);
+      g.gain.setValueAtTime(0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      o.start(now); o.stop(now + 0.26);
+    } else if (kind === "act2") {
+      o.type = "square"; o.frequency.setValueAtTime(320, now); o.frequency.setValueAtTime(480, now + 0.1); o.frequency.setValueAtTime(640, now + 0.2);
+      g.gain.setValueAtTime(0.07, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      o.start(now); o.stop(now + 0.35);
+    }
+  } catch (_) {}
+}
 
 const ROOM_TEMPLATES = [
   { id: "bridge", name: "Bridge", art: "assets/room_0.jpg", rule: "Starting Room." },
@@ -31,15 +70,15 @@ const MARKET_CARDS = [
   ...Array(2).fill(null).map(() => ({ name: "Auto-Turret", cost: 4, isClear: true, desc: "Clear 2 Threat, +1 Shield", art: "assets/card_2.jpg", effects: { clear: 2, shield: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Bulkhead Seal", cost: 3, desc: "Place 2 Shields", art: "assets/card_3.jpg", effects: { shield: 2 } })),
   ...Array(3).fill(null).map(() => ({ name: "Docking Thruster", cost: 3, desc: "Swap room + Draw 1", art: "assets/room_10.jpg", effects: { swap: 1, draw: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Nano-Repair", cost: 4, isClear: true, desc: "Clear 2, +1 Energy", art: "assets/room_2.jpg", effects: { clear: 2, energy: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Nano-Repair", cost: 4, isClear: true, desc: "Clear 2, +1 Energy", art: "assets/card_nano.jpg", effects: { clear: 2, energy: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Overclock", cost: 5, desc: "Draw 2, +1 Energy", art: "assets/card_0.jpg", effects: { draw: 2, energy: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Warp Relay", cost: 5, desc: "Move 4 rooms", art: "assets/card_1.jpg", effects: { move: 4 } })),
   ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
   // Black Market (High power + Risk!)
-  { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_0.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
-  { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_2.jpg", effects: { clear: 3, neighborThreat: 1 } },
-  { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_1.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
-  { name: "Void Capacitor", blackMarket: true, cost: 5, desc: "+4 Energy — +1 Station Collapse!", art: "assets/card_5.jpg", effects: { energy: 4, addCollapse: 1 } }
+  { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
+  { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_bm_laser.jpg", effects: { clear: 3, neighborThreat: 1 } },
+  { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_bm_jump.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
+  { name: "Void Capacitor", blackMarket: true, cost: 5, desc: "+4 Energy — +1 Station Collapse!", art: "assets/card_bm_void.jpg", effects: { energy: 4, addCollapse: 1 } }
 ];
 
 const FACTIONS = {
@@ -214,6 +253,7 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     lastBoardEvent: null,
     lastMovedRooms: [],
     eventSeq: 0,
+    overloadSeq: 0,
     stasisUsed: false,
     skipThreatThisTurn: false,
     turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false },
@@ -385,6 +425,7 @@ function addThreatToRoom(state, roomIdx, overloadedSet) {
   if (room.threat >= limit) {
     room.threat = limit;
     overloadedSet.add(roomIdx);
+    state.overloadSeq = (state.overloadSeq || 0) + 1;
     const colInc = room.id === "reactor" ? 2 : 1;
     state.collapse = Math.min(state.maxCollapse, state.collapse + colInc);
     if (room.overloadedOnce) {
@@ -973,6 +1014,8 @@ function getMySeat() {
 }
 
 function sendAction(action) {
+  if (action.type === "buyCard") playSfx("buy");
+  else playSfx("click");
   if (net.mode === "client") {
     net.hostConn.send({ type: "action", action });
   } else {
@@ -1116,7 +1159,7 @@ function renderGame() {
     if ((G.lastMovedRooms || []).includes(idx)) tile.classList.add("room-moved");
 
     const pawnsHtml = G.players.filter(pl => !pl.escaped && pl.roomIdx === idx).map(pl =>
-      `<span class="pawn-dot" style="background:${ROLES[pl.role].color}">${pl.idx === 0 ? `<img class="pawn-avatar" src="assets/astronaut.jpg" alt="Host" />` : ""}${pl.name}</span>`
+      `<span class="pawn-dot" style="background:${ROLES[pl.role].color}"><img class="pawn-avatar" src="${ROLES[pl.role].avatar}" alt="${pl.name}" />${pl.name}</span>`
     ).join("");
 
     let pipHtml = "";
@@ -1126,15 +1169,24 @@ function renderGame() {
     }
 
     const badges = [
-      G.bossRoomIdx === idx ? `<span class="room-token-badge boss" title="The Stalker Boss! Spend 1 Clear to repel">👾 BOSS</span>` : "",
-      rm.breached ? `<span class="room-token-badge breached" title="Breached: Offline & Unfixable">💀</span>` : "",
-      rm.shields > 0 ? `<span class="room-token-badge shield" title="Shields">⛨${rm.shields}</span>` : "",
-      rm.egg ? `<span class="room-token-badge egg" title="Alien Egg">🥚</span>` : "",
-      rm.locked ? `<span class="room-token-badge lock" title="Locked">🔒</span>` : "",
-      rm.dataToken ? `<span class="room-token-badge data" title="Data Token">💾</span>` : ""
+      G.bossRoomIdx === idx ? `<span class="room-token-badge boss" title="The Stalker Boss! Spend 1 Clear to repel"><img class="pawn-avatar" src="assets/boss_stalker.jpg" alt="Boss" /> BOSS</span>` : "",
+      rm.breached ? `<span class="room-token-badge breached" title="Breached: Offline & Unfixable">${SVG_ICONS.breached}</span>` : "",
+      rm.shields > 0 ? `<span class="room-token-badge shield" title="Shields">${SVG_ICONS.shield}${rm.shields}</span>` : "",
+      rm.egg ? `<span class="room-token-badge egg" title="Alien Egg">${SVG_ICONS.egg}</span>` : "",
+      rm.locked ? `<span class="room-token-badge lock" title="Locked">${SVG_ICONS.lock}</span>` : "",
+      rm.dataToken ? `<span class="room-token-badge data" title="Data Token">${SVG_ICONS.data}</span>` : ""
     ].filter(Boolean).join("");
 
+    const rRow = Math.floor(cell / 6), rCol = cell % 6;
+    const corridors = [
+      rRow > 0 && cellToRoom.has(cell - 6) ? `<div class="corr-n"></div>` : "",
+      rRow < 3 && cellToRoom.has(cell + 6) ? `<div class="corr-s"></div>` : "",
+      rCol > 0 && cellToRoom.has(cell - 1) ? `<div class="corr-w"></div>` : "",
+      rCol < 5 && cellToRoom.has(cell + 1) ? `<div class="corr-e"></div>` : ""
+    ].join("");
+
     tile.innerHTML = `
+      ${corridors}
       <img class="room-bg" src="${rm.art}" alt="${rm.name}" />
       <div class="room-overlay">
         <div class="room-top">
@@ -1247,9 +1299,19 @@ function renderGame() {
     handEl.appendChild(cardEl);
   });
 
+  // Overload screen-shake & sound
+  if (G.overloadSeq && G.overloadSeq !== window._lastOverloadSeq) {
+    window._lastOverloadSeq = G.overloadSeq;
+    playSfx("overload");
+    grid.classList.remove("board-shake");
+    void grid.offsetWidth;
+    grid.classList.add("board-shake");
+  }
+
   // Board / Enemy Turn Toast Pop-Up
   if (G.lastBoardEvent && G.lastBoardEvent.id !== window._lastSeenEventId) {
     window._lastSeenEventId = G.lastBoardEvent.id;
+    if (G.lastBoardEvent.isAct2) playSfx("act2");
     const toast = document.getElementById("threat-toast");
     toast.className = "threat-toast" + (G.lastBoardEvent.isAct2 ? " act2" : "");
     toast.innerHTML = `<h4>${G.lastBoardEvent.title}</h4><p>${G.lastBoardEvent.detail}</p>`;
@@ -1401,6 +1463,11 @@ document.getElementById("btn-start-game").onclick = () => {
 
 document.getElementById("btn-copy-code").onclick = () => {
   navigator.clipboard?.writeText(net.lobbyCode);
+};
+
+document.getElementById("btn-sound").onclick = () => {
+  sfxEnabled = !sfxEnabled;
+  document.getElementById("btn-sound").textContent = sfxEnabled ? "🔊 SFX" : "🔇 Muted";
 };
 
 document.getElementById("btn-passive").onclick = () => sendAction({ type: "useRolePassive" });
