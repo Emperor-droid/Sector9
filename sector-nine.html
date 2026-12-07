@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SECTOR NINE — Sci-Fi Co-op & Escape Deckbuilder</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <!-- LOBBY SCREEN -->
+  <div id="lobby-screen" class="screen">
+    <div class="lobby-card">
+      <div class="brand-badge">SECTOR NINE</div>
+      <h1>Station Breach &amp; Escape</h1>
+      <p class="subtitle">1–4 Player Sci-Fi Co-op Deckbuilder — Survive Act 1 together, then race to escape in Act 2.</p>
+
+      <div id="lobby-start-panel" class="lobby-grid">
+        <div class="panel-box">
+          <h2>Host / Solo</h2>
+          <input id="host-name" type="text" placeholder="Your Name (e.g. Marcus)" maxlength="16" />
+          <select id="host-role">
+            <option value="engineer">Engineer — Free Shield 1/turn</option>
+            <option value="medic">Medic — Clear/Assist 1 room away</option>
+            <option value="pilot">Pilot — First Move each turn is free</option>
+            <option value="tactician">Tactician — Clear 2+ Threat: +1 Energy</option>
+            <option value="hacker">Hacker — Peek 2 Threats &amp; Free Unlock 1/turn</option>
+            <option value="quartermaster">Quartermaster — Market cards cost -1⚡</option>
+          </select>
+          <button id="btn-create-lobby" class="btn primary">Create Lobby Code</button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="local-player-count" style="width:90px;margin-bottom:0;">
+              <option value="1">1 Player (Solo)</option>
+              <option value="2">2 Players</option>
+              <option value="3" selected>3 Players</option>
+              <option value="4">4 Players</option>
+            </select>
+            <button id="btn-local-test" class="btn secondary" style="flex:1;">Local Test (Hotseat)</button>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <h2>Join With Code</h2>
+          <input id="join-name" type="text" placeholder="Your Name" maxlength="16" />
+          <input id="join-code" type="text" placeholder="Lobby Code (e.g. K9X4)" maxlength="8" />
+          <button id="btn-join-lobby" class="btn accent">Join Lobby</button>
+        </div>
+      </div>
+
+      <div id="lobby-waiting-panel" class="hidden">
+        <div class="code-banner">
+          <span>LOBBY CODE:</span>
+          <strong id="display-lobby-code">----</strong>
+          <button id="btn-copy-code" class="btn small">Copy Code</button>
+        </div>
+        <p id="lobby-status" class="status-text">Waiting for players (1/4)...</p>
+
+        <div class="lobby-options">
+          <div class="option-group">
+            <label>Threat Faction</label>
+            <select id="select-faction">
+              <option value="hive">★☆☆☆☆ Neural Hive Mind — Corruption discard</option>
+              <option value="solar">★★☆☆☆ Solar Flare — Radiation drain</option>
+              <option value="aegis">★★★☆☆ A.E.G.I.S. AI — Locks corridors</option>
+              <option value="alien">★★★★☆ Alien Swarm — Hatching Eggs</option>
+              <option value="stalker">★★★★★ The Stalker — Hunting Boss</option>
+            </select>
+          </div>
+          <div class="option-group" style="margin-top:8px;">
+            <label>Expansion Level (New Mechanics)</label>
+            <select id="select-adv-level">
+              <option value="1">Level 1 — Standard (Core Rules)</option>
+              <option value="2">Level 2 — Zero-G Drift (2 edge rooms swap every round)</option>
+              <option value="3">Level 3 — Apex Protocol (Zero-G Drift + Adversary Signature Twist)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="lobby-players-list" class="players-list"></div>
+
+        <div class="lobby-actions">
+          <button id="btn-start-game" class="btn primary hidden">Start Mission</button>
+        </div>
+      </div>
+
+      <p id="lobby-error" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="game-screen" class="screen hidden">
+    <!-- TOP BAR -->
+    <header class="top-bar">
+      <div class="top-left">
+        <span class="brand-mini">SECTOR NINE</span>
+        <span id="phase-badge" class="badge act1">ACT 1: CO-OP</span>
+        <span id="faction-badge" class="badge faction" title="">Alien Swarm</span>
+      </div>
+
+      <div class="collapse-meter">
+        <span class="meter-label">STATION COLLAPSE</span>
+        <div id="collapse-pips" class="collapse-pips"></div>
+        <span id="collapse-count" class="meter-val">0 / 8</span>
+      </div>
+
+      <div class="top-right">
+        <span id="turn-indicator" class="turn-pill">Turn: Player 1</span>
+        <button id="btn-restart" class="btn small accent">Restart</button>
+        <button id="btn-rules" class="btn small">Rules</button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-COLUMN ARENA -->
+    <main class="arena">
+      <!-- LEFT: STATION MARKET -->
+      <aside class="side-panel market-panel">
+        <div class="panel-header">
+          <h3>Station Market</h3>
+          <span id="market-deck-count" class="muted">18 left</span>
+        </div>
+        <div id="market-list" class="market-list"></div>
+      </aside>
+
+      <!-- CENTER: 4x3 STATION GRID -->
+      <section class="board-area">
+        <div id="action-hint" class="action-hint">Play cards from your hand, then click rooms to Move, Clear, or Swap.</div>
+        <div id="threat-toast" class="threat-toast hidden"></div>
+        <div id="station-grid" class="station-grid"></div>
+      </section>
+
+      <!-- RIGHT: SCENARIO + LOG -->
+      <aside class="side-panel info-panel">
+        <div id="scenario-box" class="scenario-box">
+          <h3>Mission Status</h3>
+          <p id="scenario-desc">Survive Act 1 together! Keep Station Collapse below 8 until <strong>Protocol Fracture</strong> is drawn.</p>
+          <div id="escape-progress" class="escape-progress"></div>
+        </div>
+        <div class="log-box">
+          <div class="panel-header">
+            <h3>Station Log</h3>
+            <span id="threat-deck-count" class="muted">Threat: 16</span>
+          </div>
+          <div id="game-log" class="game-log"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- BOTTOM: PLAYER HAND & CONTROLS -->
+    <footer class="bottom-bar">
+      <div class="player-stats">
+        <div class="player-id">
+          <span id="my-role-badge" class="role-chip">Engineer</span>
+          <span id="my-passive-text" class="passive-tip"></span>
+        </div>
+        <div class="resource-pool">
+          <div class="res-pill energy">⚡ <span id="res-energy">0</span> Energy</div>
+          <div class="res-pill move">➤ <span id="res-move">0</span> Move</div>
+          <div class="res-pill clear">⌖ <span id="res-clear">0</span> Clear</div>
+          <div class="res-pill shield">⛨ <span id="res-shield">0</span> Shield</div>
+          <div class="res-pill swap">⇄ <span id="res-swap">0</span> Swap</div>
+        </div>
+        <div class="turn-controls">
+          <button id="btn-passive" class="btn small accent">Use Role Power</button>
+          <button id="btn-assist" class="btn small">Assist Ally</button>
+          <button id="btn-stasis" class="btn small" title="Once per game: Spend 3⚡ and permanently Breach 1 random non-critical room to skip the enemy turn!">🛑 Stasis (3⚡+💀)</button>
+          <button id="btn-end-turn" class="btn danger">End Turn</button>
+        </div>
+      </div>
+
+      <div id="hand-cards" class="hand-cards"></div>
+    </footer>
+  </div>
+
+  <!-- RULES / GAME OVER MODAL -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 id="modal-title">Rules Reference</h2>
+      <div id="modal-body" class="modal-body"></div>
+      <div class="modal-actions">
+        <button id="btn-close-modal" class="btn primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

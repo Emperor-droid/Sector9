@@ -1,0 +1,1450 @@
+/* SECTOR NINE — Web App Game Engine & PeerJS Lobby */
+
+const ROLES = {
+  engineer:      { name: "Engineer",      color: "#f59e0b", passive: "1/turn: Free Shield in your room.", sig: { id: "reinforce", name: "Reinforce", desc: "+1 Energy, +1 Shield", art: "assets/card_3.jpg", cost: 0, effects: { energy: 1, shield: 1 } } },
+  medic:         { name: "Medic",         color: "#10b981", passive: "Clear or Assist up to 1 room away.", sig: { id: "triage", name: "Triage", desc: "Clear 1 Threat, Draw 1", art: "assets/room_2.jpg", cost: 0, effects: { clear: 1, draw: 1 } } },
+  pilot:         { name: "Pilot",         color: "#38bdf8", passive: "First Move each turn is FREE.", sig: { id: "evade", name: "Evade", desc: "Move 1, Draw 1", art: "assets/card_1.jpg", cost: 0, effects: { move: 1, draw: 1 } } },
+  tactician:     { name: "Tactician",     color: "#f43f5e", passive: "Clear 2+ Threat in a turn: +1 Energy.", sig: { id: "sweep", name: "Sweep", desc: "Clear 2 Threat", art: "assets/card_2.jpg", cost: 0, effects: { clear: 2 } } },
+  hacker:        { name: "Hacker",        color: "#2dd4bf", passive: "1/turn: Peek top 2 Threats & unlock adjacent room.", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
+  quartermaster: { name: "Quartermaster", color: "#a78bfa", passive: "All Market cards cost -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } }
+};
+
+const ROOM_TEMPLATES = [
+  { id: "bridge", name: "Bridge", art: "assets/room_0.jpg", rule: "Starting Room." },
+  { id: "reactor", name: "Reactor Core", art: "assets/room_1.jpg", rule: "Overload = +2 Collapse!" },
+  { id: "medbay", name: "Medbay", art: "assets/room_2.jpg", rule: "1/turn: 1 Energy → Clear 1", action: "medbay" },
+  { id: "hangar", name: "Hangar", art: "assets/room_3.jpg", rule: "Escape Pods Launch Bay." },
+  { id: "armory", name: "Armory", art: "assets/room_4.jpg", rule: "Clear cards cost -1 Energy." },
+  { id: "hydroponics", name: "Hydroponics", art: "assets/room_5.jpg", rule: "1/turn: 1 Energy → Draw 1", action: "hydro" },
+  { id: "comms", name: "Comms", art: "assets/room_6.jpg", rule: "1/turn: Peek top Threat.", action: "comms" },
+  { id: "lab", name: "Lab", art: "assets/room_7.jpg", rule: "1/turn: Trash 1 Starter.", action: "lab" },
+  { id: "cargo", name: "Cargo Bay", art: "assets/room_8.jpg", rule: "1/turn: +1 Energy w/ ally.", action: "cargo" },
+  { id: "airlock", name: "Airlock", art: "assets/room_9.jpg", rule: "2 Moves → Jump to edge.", action: "airlock" },
+  { id: "engines", name: "Engines", art: "assets/room_10.jpg", rule: "1 Energy → Swap w/ neighbor.", action: "engines" },
+  { id: "cryo", name: "Cryo Bay", art: "assets/room_11.jpg", rule: "Neighbors Overload at 4." }
+];
+
+const MARKET_CARDS = [
+  ...Array(3).fill(null).map(() => ({ name: "Plasma Cutter", cost: 3, isClear: true, desc: "Clear 2 Threat", art: "assets/card_2.jpg", effects: { clear: 2 } })),
+  ...Array(3).fill(null).map(() => ({ name: "Solar Capacitor", cost: 3, desc: "+2 Energy", art: "assets/card_0.jpg", effects: { energy: 2 } })),
+  ...Array(3).fill(null).map(() => ({ name: "Mag-Boots", cost: 2, desc: "Move 2 rooms", art: "assets/card_1.jpg", effects: { move: 2 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Auto-Turret", cost: 4, isClear: true, desc: "Clear 2 Threat, +1 Shield", art: "assets/card_2.jpg", effects: { clear: 2, shield: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Bulkhead Seal", cost: 3, desc: "Place 2 Shields", art: "assets/card_3.jpg", effects: { shield: 2 } })),
+  ...Array(3).fill(null).map(() => ({ name: "Docking Thruster", cost: 3, desc: "Swap room + Draw 1", art: "assets/room_10.jpg", effects: { swap: 1, draw: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Nano-Repair", cost: 4, isClear: true, desc: "Clear 2, +1 Energy", art: "assets/room_2.jpg", effects: { clear: 2, energy: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Overclock", cost: 5, desc: "Draw 2, +1 Energy", art: "assets/card_0.jpg", effects: { draw: 2, energy: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Warp Relay", cost: 5, desc: "Move 4 rooms", art: "assets/card_1.jpg", effects: { move: 4 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
+  // Black Market (High power + Risk!)
+  { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_0.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
+  { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_2.jpg", effects: { clear: 3, neighborThreat: 1 } },
+  { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_1.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
+  { name: "Void Capacitor", blackMarket: true, cost: 5, desc: "+4 Energy — +1 Station Collapse!", art: "assets/card_5.jpg", effects: { energy: 4, addCollapse: 1 } }
+];
+
+const FACTIONS = {
+  hive:  { name: "★☆☆☆☆ Neural Hive Mind", threatTerm: "Corruption", rule: "Moving between two 2+ Corruption rooms discards 1 card from your hand.", intro: "Your space station has been infiltrated by a <strong>Neural Hive Mind</strong>. Psychic Corruption is spreading—watch your movement between infected rooms!", defeat: "The <strong>Neural Hive Mind</strong> overwhelmed Sector Nine! Corruption consumed the station before the crew could escape." },
+  solar: { name: "★★☆☆☆ Solar Flare", threatTerm: "Radiation", rule: "Starting your turn in an unshielded 2+ Radiation room discards 1 card.", intro: "A massive <strong>Solar Flare</strong> is bombarding the station with lethal Radiation! Use Shields and avoid starting turns in unshielded 2+ Radiation rooms.", defeat: "The <strong>Solar Flare</strong> fried Sector Nine's hull! Radiation overwhelmed the station before the crew could escape." },
+  aegis: { name: "★★★☆☆ A.E.G.I.S. AI", threatTerm: "System Breach", rule: "Starts with 1 Locked room. Breach hitting a 2-Breach room Locks it (+1 Move to enter; 1 Clear unlocks).", intro: "The station's AI, <strong>A.E.G.I.S.</strong>, has gone rogue! It is locking down corridors and triggering System Breaches across the decks.", defeat: "<strong>A.E.G.I.S. AI</strong> locked down and destroyed Sector Nine before the crew could escape!" },
+  alien: { name: "★★★★☆ Alien Swarm", threatTerm: "Infestation", rule: "Starts with 1 Egg. Overloads leave an Egg. Infestation hitting an Egg room Hatches (+1 Infestation to a neighbor)! Egg rooms Overload at 2.", intro: "A <strong>Xenomorph Alien Swarm</strong> has breached the hull! An Egg has already been spotted—keep Infestation away from Egg rooms before they hatch!", defeat: "The <strong>Alien Swarm</strong> overran Sector Nine! The station collapsed under the Infestation before the crew could escape." },
+  stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "A hunting Boss stalks 1 room toward the nearest player each Threat draw (adds +1 Predation if it catches you!). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew through the station! It stalks toward the nearest crew member every Threat draw—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" }
+};
+
+const AGENDAS = [
+  { id: "contraband", name: "Contraband", desc: "Buy 1 Black Market card.", target: 1 },
+  { id: "responder", name: "First Responder", desc: "Clear 5 Threat/Eggs/Locks.", target: 5 },
+  { id: "fortifier", name: "Fortifier", desc: "Place 4 Shields.", target: 4 },
+  { id: "explorer", name: "Explorer", desc: "Visit 6 different rooms.", target: 6 }
+];
+
+// Networking state
+let net = {
+  mode: "none", // "host" | "client" | "local"
+  peer: null,
+  conns: [],
+  hostConn: null,
+  myPeerId: "local",
+  lobbyCode: "",
+  lobbyPlayers: []
+};
+
+let G = null; // Authoritative GameState
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function makeStarterDeck(roleKey) {
+  const deck = [
+    ...Array(5).fill(null).map(() => ({ name: "Power Cell", starter: true, desc: "+1 Energy", art: "assets/card_0.jpg", effects: { energy: 1 } })),
+    ...Array(2).fill(null).map(() => ({ name: "Patch Kit", starter: true, desc: "Clear 1 Threat", art: "assets/card_2.jpg", effects: { clear: 1 } })),
+    ...Array(2).fill(null).map(() => ({ name: "Thruster", starter: true, desc: "Move 1 room", art: "assets/card_1.jpg", effects: { move: 1 } })),
+    { ...ROLES[roleKey].sig }
+  ];
+  return shuffle(deck);
+}
+
+function generateStationCells() {
+  // 6x4 grid (24 cells). Pick from varied 12-room layouts or random walk!
+  const presets = [
+    // L-Shape
+    [0, 6, 12, 18, 19, 20, 21, 13, 14, 7, 1, 22],
+    // Compact 4x3 centered
+    [1, 2, 3, 4, 7, 8, 9, 10, 13, 14, 15, 16],
+    // Cross / Twin Wings
+    [2, 3, 7, 8, 9, 10, 13, 14, 15, 16, 20, 21],
+    // U-Ring Station
+    [0, 1, 4, 5, 6, 11, 12, 13, 14, 15, 16, 17],
+    // S-Corridor
+    [0, 1, 2, 8, 9, 10, 11, 17, 16, 22, 21, 20]
+  ];
+  if (Math.random() < 0.65) {
+    return presets[Math.floor(Math.random() * presets.length)];
+  }
+  // Random contiguous 12-cell walk on 6x4
+  const start = 8 + Math.floor(Math.random() * 2);
+  const chosen = [start];
+  const set = new Set(chosen);
+  while (chosen.length < 12) {
+    const frontier = [];
+    for (const c of chosen) {
+      const r = Math.floor(c / 6), col = c % 6;
+      if (r > 0) frontier.push((r - 1) * 6 + col);
+      if (r < 3) frontier.push((r + 1) * 6 + col);
+      if (col > 0) frontier.push(r * 6 + (col - 1));
+      if (col < 5) frontier.push(r * 6 + (col + 1));
+    }
+    const avail = frontier.filter(x => !set.has(x));
+    const pick = avail[Math.floor(Math.random() * avail.length)];
+    chosen.push(pick);
+    set.add(pick);
+  }
+  return chosen;
+}
+
+function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
+  const cells = generateStationCells();
+  const rooms = shuffle(ROOM_TEMPLATES).map((r, idx) => ({
+    ...r,
+    gridIdx: idx,
+    cellIdx: cells[idx],
+    threat: 0,
+    shields: 0,
+    egg: false,
+    locked: false,
+    dataToken: false,
+    overloadedOnce: false,
+    breached: false
+  }));
+
+  const bridgeIdx = rooms.findIndex(r => r.id === "bridge");
+  const roleKeys = Object.keys(ROLES);
+
+  const pCount = playersInfo.length;
+  const handSize = 5;
+  const agendaPool = shuffle(AGENDAS);
+
+  const players = playersInfo.map((p, idx) => {
+    const role = p.role || roleKeys[idx % roleKeys.length];
+    const deck = makeStarterDeck(role);
+    const hand = deck.splice(0, handSize);
+    return {
+      idx,
+      peerId: p.peerId,
+      name: p.name || `Player ${idx + 1}`,
+      role,
+      roomIdx: bridgeIdx,
+      deck,
+      hand,
+      discard: [],
+      keycards: [],
+      keysFound: [],
+      dataCollected: 0,
+      escaped: false,
+      escapeMethod: null,
+      agenda: pCount >= 2 ? { ...agendaPool[idx % agendaPool.length], progress: 0 } : null,
+      visitedRooms: [bridgeIdx]
+    };
+  });
+
+  // Build Threat Deck: 12 Room cards + 3 Hull Shear + 3 System Surge (18 cards total)
+  const roomThreats = shuffle(ROOM_TEMPLATES.map(r => ({ type: "room", roomId: r.id, name: r.name })));
+  const shears = Array(3).fill(null).map(() => ({ type: "shear", name: "Hull Shear" }));
+  const surges = Array(3).fill(null).map(() => ({ type: "surge", name: "Cascade Surge" }));
+  const threatDeck = shuffle([...roomThreats, ...shears, ...surges]);
+
+  const marketDeck = shuffle(MARKET_CARDS);
+  const market = marketDeck.splice(0, 6);
+
+  const maxCollapse = pCount === 1 ? 5 : (pCount === 2 ? 6 : (pCount === 4 ? 10 : 8));
+  const act2Trigger = pCount <= 2 ? 2 : (pCount === 4 ? 4 : 3);
+
+  const state = {
+    matchId: Math.random().toString(36).slice(2),
+    started: true,
+    act: 1,
+    round: 1,
+    turnIndex: 0,
+    collapse: 0,
+    maxCollapse,
+    act2Trigger,
+    handSize,
+    advLevel,
+    agendaClaimedBy: null,
+    faction: factionKey,
+    bossRoomIdx: null,
+    routes: {
+      pods: { name: "Escape Pod (Hangar)", claimedBy: null },
+      heist: { name: "Data Uplink (Comms)", claimedBy: null },
+      cryo: { name: "Cryo Pod (Cryo Bay)", claimedBy: null },
+      ...(pCount >= 4 ? { shuttle: { name: "Airlock Shuttle (Airlock)", claimedBy: null } } : {})
+    },
+    winner: null,
+    rooms,
+    players,
+    marketDeck,
+    market,
+    threatDeck,
+    threatDiscard: [],
+    lastBoardEvent: null,
+    lastMovedRooms: [],
+    eventSeq: 0,
+    stasisUsed: false,
+    skipThreatThisTurn: false,
+    turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false },
+    log: [{ text: "Mission started! Survive Act 1 together.", cls: "" }]
+  };
+  _activeState = state;
+
+  // Faction starting presence
+  const nonBridge = state.rooms.filter(r => r.id !== "bridge");
+  if (factionKey === "alien" && nonBridge.length > 0) {
+    const nest = nonBridge[Math.floor(Math.random() * nonBridge.length)];
+    nest.egg = true;
+    addLog(state, `Alien Swarm: A Xenomorph Egg spawned in ${nest.name}!`, "threat");
+  } else if (factionKey === "aegis" && nonBridge.length > 0) {
+    const lockRm = nonBridge[Math.floor(Math.random() * nonBridge.length)];
+    lockRm.locked = true;
+    addLog(state, `A.E.G.I.S. AI: ${lockRm.name} is Locked down!`, "threat");
+  } else if (factionKey === "stalker") {
+    const br = Math.floor(state.rooms[bridgeIdx].cellIdx / 6), bc = state.rooms[bridgeIdx].cellIdx % 6;
+    const furthest = [...nonBridge].sort((a, b) => {
+      const da = Math.abs(Math.floor(a.cellIdx / 6) - br) + Math.abs((a.cellIdx % 6) - bc);
+      const db = Math.abs(Math.floor(b.cellIdx / 6) - br) + Math.abs((b.cellIdx % 6) - bc);
+      return db - da;
+    })[0];
+    if (furthest) {
+      state.bossRoomIdx = furthest.gridIdx;
+      addLog(state, `The Stalker emerged in ${furthest.name}!`, "threat");
+    }
+  }
+
+  // Initial 3 threats
+  for (let i = 0; i < 3; i++) {
+    drawOneThreat(state);
+  }
+  state.lastBoardEvent = null;
+  return state;
+}
+
+function areCellsAdjacent(c1, c2) {
+  const r1 = Math.floor(c1 / 6), col1 = c1 % 6;
+  const r2 = Math.floor(c2 / 6), col2 = c2 % 6;
+  return (Math.abs(r1 - r2) + Math.abs(col1 - col2)) === 1;
+}
+
+function getNeighbors(roomIdx) {
+  const c1 = stateCell(roomIdx);
+  const res = [];
+  for (let i = 0; i < G_roomsRef().length; i++) {
+    if (i !== roomIdx && areCellsAdjacent(c1, G_roomsRef()[i].cellIdx)) res.push(i);
+  }
+  return res;
+}
+
+function stateCell(roomIdx) { return _activeState.rooms[roomIdx].cellIdx; }
+function G_roomsRef() { return _activeState.rooms; }
+let _activeState = null;
+
+function isEdgeRoom(roomIdx) {
+  return getNeighbors(roomIdx).length <= 2;
+}
+
+function isStationConnected(rooms) {
+  const visited = new Set([0]);
+  const queue = [0];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    for (let i = 0; i < rooms.length; i++) {
+      if (!visited.has(i) && areCellsAdjacent(rooms[cur].cellIdx, rooms[i].cellIdx)) {
+        visited.add(i);
+        queue.push(i);
+      }
+    }
+  }
+  return visited.size === rooms.length;
+}
+
+function tTerm(state = G) {
+  return state && FACTIONS[state.faction] ? FACTIONS[state.faction].threatTerm : "Threat";
+}
+
+function fmtThreat(text, state = G) {
+  return String(text || "").replace(/Threat/g, tTerm(state));
+}
+
+function addLog(state, text, cls = "") {
+  state.log.unshift({ text: fmtThreat(text, state), cls });
+  if (state.log.length > 40) state.log.pop();
+}
+
+function getOverloadLimit(state, roomIdx) {
+  const room = state.rooms[roomIdx];
+  if (room.egg) return 2;
+  const adjCryo = getNeighbors(roomIdx).some(n => state.rooms[n].id === "cryo");
+  return adjCryo ? 4 : 3;
+}
+
+function moveStalker(state) {
+  if (state.faction !== "stalker" || state.bossRoomIdx === null) return "";
+  const activePlayers = state.players.filter(p => !p.escaped);
+  if (activePlayers.length === 0) return "";
+  const targetSet = new Set(activePlayers.map(p => p.roomIdx));
+  if (targetSet.has(state.bossRoomIdx)) {
+    const bName = state.rooms[state.bossRoomIdx].name;
+    addLog(state, `👾 The Stalker struck ${bName} (+1 Predation)!`, "threat");
+    addThreatToRoom(state, state.bossRoomIdx, new Set());
+    return ` 👾 The Stalker struck ${bName}!`;
+  }
+  // BFS from bossRoomIdx to find first step toward nearest player
+  const visited = new Set([state.bossRoomIdx]);
+  const queue = getNeighbors(state.bossRoomIdx).map(n => ({ room: n, firstStep: n }));
+  queue.forEach(q => visited.add(q.room));
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (targetSet.has(cur.room)) {
+      state.bossRoomIdx = cur.firstStep;
+      const bName = state.rooms[state.bossRoomIdx].name;
+      if (targetSet.has(state.bossRoomIdx)) {
+        addLog(state, `👾 The Stalker caught a player in ${bName} (+1 Predation)!`, "threat");
+        if (state.advLevel >= 3) {
+          const rm = state.rooms[state.bossRoomIdx];
+          if (rm.shields > 0) rm.shields -= 1;
+          for (const pl of activePlayers.filter(x => x.roomIdx === state.bossRoomIdx)) {
+            if (pl.hand.length > 0) pl.discard.push(pl.hand.pop());
+          }
+          addLog(state, `Apex Ambush! ${bName} lost 1 Shield & caught crew discarded 1 card!`, "threat");
+        }
+        addThreatToRoom(state, state.bossRoomIdx, new Set());
+        return ` 👾 Stalker caught someone in ${bName}!`;
+      }
+      addLog(state, `👾 The Stalker stalked into ${bName}.`, "threat");
+      return ` 👾 Stalker moved to ${bName}.`;
+    }
+    for (const nxt of getNeighbors(cur.room)) {
+      if (!visited.has(nxt)) {
+        visited.add(nxt);
+        queue.push({ room: nxt, firstStep: cur.firstStep });
+      }
+    }
+  }
+  return "";
+}
+
+function getThreatDrawCount(state) {
+  if (state.act !== 2) return 1;
+  if (state.players.length === 1) return 1;
+  return state.turnIndex === state.players.length - 1 ? 2 : 1;
+}
+
+function addThreatToRoom(state, roomIdx, overloadedSet) {
+  const room = state.rooms[roomIdx];
+  if (room.breached) {
+    state.collapse = Math.min(state.maxCollapse, state.collapse + 1);
+    addLog(state, `${room.name} is BREACHED! Threat spills straight to +1 Collapse!`, "threat");
+    return;
+  }
+  if (room.shields > 0) {
+    room.shields -= 1;
+    addLog(state, `Shield in ${room.name} blocked 1 Threat!`);
+    return;
+  }
+  if (state.faction === "aegis" && room.threat >= 2 && !room.locked) {
+    room.locked = true;
+    addLog(state, `A.E.G.I.S. locked ${room.name}!`, "threat");
+  }
+  if (overloadedSet.has(roomIdx)) return;
+
+  room.threat += 1;
+  const limit = getOverloadLimit(state, roomIdx);
+  if (room.threat >= limit) {
+    room.threat = limit;
+    overloadedSet.add(roomIdx);
+    const colInc = room.id === "reactor" ? 2 : 1;
+    state.collapse = Math.min(state.maxCollapse, state.collapse + colInc);
+    if (room.overloadedOnce) {
+      room.breached = true;
+      addLog(state, `${room.name} BREACHED! Permanently offline & unfixable! (+${colInc} Collapse)`, "threat");
+    } else {
+      room.overloadedOnce = true;
+      addLog(state, `OVERLOAD in ${room.name}! (+${colInc} Collapse)`, "threat");
+    }
+    if (state.faction === "alien" && !room.breached) room.egg = true;
+    if (state.advLevel >= 3 && state.faction === "hive") {
+      for (const pl of state.players) {
+        if (!pl.escaped && pl.hand.length > 0 && getNeighbors(roomIdx).includes(pl.roomIdx)) {
+          pl.discard.push(pl.hand.pop());
+          addLog(state, `Lv3 Hive Mind Shockwave! ${pl.name} discarded 1 card!`, "threat");
+        }
+      }
+    }
+    for (const n of getNeighbors(roomIdx)) {
+      addThreatToRoom(state, n, overloadedSet);
+    }
+  }
+}
+
+function setBoardEvent(state, title, detail, isAct2 = false) {
+  state.eventSeq = (state.eventSeq || 0) + 1;
+  state.lastBoardEvent = { id: state.eventSeq, title, detail, isAct2 };
+}
+
+function drawOneThreat(state) {
+  if (state.threatDeck.length === 0) {
+    state.threatDeck = shuffle(state.threatDiscard);
+    state.threatDiscard = [];
+    state.collapse = Math.min(state.maxCollapse, state.collapse + 1);
+    addLog(state, "Threat Deck reshuffled! Station decay advances Collapse +1!", "threat");
+  }
+  if (state.threatDeck.length === 0) return;
+  const card = state.threatDeck.shift();
+  state.threatDiscard.push(card);
+
+  if (card.type === "room") {
+    const idx = state.rooms.findIndex(r => r.id === card.roomId);
+    if (idx !== -1) {
+      const rm = state.rooms[idx];
+      addLog(state, `Threat hits ${card.name}.`, "threat");
+      let extra = "";
+      if (state.faction === "alien" && rm.egg) {
+        const neighbors = getNeighbors(idx);
+        const hatchTarget = neighbors[Math.floor(Math.random() * neighbors.length)];
+        addLog(state, `Alien Egg in ${rm.name} HATCHED into ${state.rooms[hatchTarget].name}!`, "threat");
+        extra = ` Egg HATCHED into ${state.rooms[hatchTarget].name}!`;
+        if (state.advLevel >= 3 && !state.rooms[hatchTarget].breached) {
+          state.rooms[hatchTarget].egg = true;
+          addLog(state, `Lv3 Queen's Brood! ${state.rooms[hatchTarget].name} gained a new Egg!`, "threat");
+        }
+        addThreatToRoom(state, hatchTarget, new Set());
+      }
+      addThreatToRoom(state, idx, new Set());
+      const stalkerNote = moveStalker(state);
+      const tName = FACTIONS[state.faction].threatTerm;
+      setBoardEvent(state, `${FACTIONS[state.faction].name}: ${card.name}`, `+1 ${tName} added to ${card.name}.${extra}${stalkerNote}`, false);
+    }
+  } else if (card.type === "surge") {
+    const active = state.rooms.filter(r => !r.breached);
+    if (active.length > 0) {
+      const target = active[Math.floor(Math.random() * active.length)];
+      addLog(state, `CASCADE SURGE! +2 Threat hits ${target.name}!`, "threat");
+      addThreatToRoom(state, target.gridIdx, new Set());
+      addThreatToRoom(state, target.gridIdx, new Set());
+      const stalkerNote = moveStalker(state);
+      setBoardEvent(state, "CASCADE SURGE!", `+2 ${tTerm(state)} surged into ${target.name}!${stalkerNote}`, false);
+    }
+  } else if (card.type === "shear") {
+    const edges = state.rooms.filter((_, i) => isEdgeRoom(i)).sort((a, b) => b.threat - a.threat);
+    if (edges.length >= 2) {
+      swapRooms(state, edges[0].gridIdx, edges[1].gridIdx);
+      addLog(state, `HULL SHEAR! Swapped ${edges[0].name} and ${edges[1].name}.`, "threat");
+    }
+    const rIdx = state.rooms.findIndex(r => r.id === "reactor");
+    if (rIdx !== -1) addThreatToRoom(state, rIdx, new Set());
+    const stalkerNote = moveStalker(state);
+    if (edges.length >= 2) {
+      setBoardEvent(state, "HULL SHEAR!", `Station shifted! Swapped ${edges[0].name} & ${edges[1].name}, +1 Threat to Reactor Core.${stalkerNote}`, false);
+    }
+  }
+}
+
+function swapRooms(state, idxA, idxB) {
+  _activeState = state;
+  const tmpCell = state.rooms[idxA].cellIdx;
+  state.rooms[idxA].cellIdx = state.rooms[idxB].cellIdx;
+  state.rooms[idxB].cellIdx = tmpCell;
+  state.lastMovedRooms = [idxA, idxB];
+}
+
+function triggerFracture(state) {
+  state.act = 2;
+  const rCount = Object.keys(state.routes).length;
+  addLog(state, `PROTOCOL FRACTURE! All ${rCount} Escape Routes are now open! (1 slot each)`, "act2");
+
+  // Setup Escape Pod keycards (1 per player) + 3 Data Tokens for Comms Uplink
+  const nonHangar = state.rooms.filter(r => r.id !== "hangar" && r.id !== "bridge").map(r => r.id);
+  for (const p of state.players) {
+    p.keycards = shuffle(nonHangar).slice(0, 1);
+    p.keysFound = [];
+  }
+  const bridgeIdx = state.rooms.findIndex(r => r.id === "bridge");
+  const br = Math.floor(state.rooms[bridgeIdx].cellIdx / 6), bc = state.rooms[bridgeIdx].cellIdx % 6;
+  const sorted = [...state.rooms].sort((a, b) => {
+    const da = Math.abs(Math.floor(a.cellIdx / 6) - br) + Math.abs((a.cellIdx % 6) - bc);
+    const db = Math.abs(Math.floor(b.cellIdx / 6) - br) + Math.abs((b.cellIdx % 6) - bc);
+    return db - da;
+  });
+  for (let i = 0; i < 3; i++) sorted[i].dataToken = true;
+}
+
+function drawCardsForPlayer(player, count) {
+  for (let i = 0; i < count; i++) {
+    if (player.deck.length === 0) {
+      if (player.discard.length === 0) break;
+      player.deck = shuffle(player.discard);
+      player.discard = [];
+    }
+    player.hand.push(player.deck.shift());
+  }
+}
+
+function checkWinLoss(state) {
+  if (state.act === 1 && state.collapse >= state.act2Trigger && state.collapse < state.maxCollapse) {
+    triggerFracture(state);
+    setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, "Act 2: Escape Routes are open (1 slot each) — or Sacrifice in a 0-Threat Reactor Core!", true);
+  }
+  const escaped = state.players.filter(p => p.escaped);
+  if (escaped.length === state.players.length) {
+    state.winner = `ALL ${state.players.length} CREW ESCAPED! (Full Victory!)`;
+    addLog(state, `ALL ${state.players.length} PLAYERS ESCAPED! Full Victory!`, "act2");
+    return;
+  }
+  if (state.collapse >= state.maxCollapse) {
+    if (escaped.length > 0) {
+      state.winner = `SURVIVORS: ${escaped.map(p => p.name).join(", ")}`;
+      addLog(state, `Station Collapsed! Survivors: ${escaped.map(p => p.name).join(", ")}`, "threat");
+    } else {
+      state.winner = "THE STATION (Everyone Loses)";
+      addLog(state, "STATION COLLAPSED! Everyone loses.", "threat");
+    }
+  }
+}
+
+function trackAgenda(state, p, kind) {
+  if (!p.agenda || state.agendaClaimedBy) return;
+  if (p.agenda.id === kind) {
+    p.agenda.progress += 1;
+    if (p.agenda.progress >= p.agenda.target) {
+      state.agendaClaimedBy = p.name;
+      state.turnPool.energy += 2;
+      drawCardsForPlayer(p, 1);
+      addLog(state, `🎯 ${p.name} completed Secret Agenda (${p.agenda.name}) first! Gained +2⚡ & Draw 1!`, "act2");
+      setBoardEvent(state, "SECRET AGENDA CLAIMED!", `${p.name} completed "${p.agenda.name}" first and claimed +2⚡ & Draw 1!`, true);
+    }
+  }
+}
+
+function placeShieldInRoom(state, roomIdx, playerName, ownerPlayer = null) {
+  const rm = state.rooms[roomIdx];
+  rm.shields += 1;
+  addLog(state, `${playerName} placed a Shield in ${rm.name} (${rm.shields} total).`);
+  if (ownerPlayer) trackAgenda(state, ownerPlayer, "fortifier");
+  if (rm.shields >= 3) {
+    const nbrs = getNeighbors(roomIdx);
+    if (nbrs.length > 0) {
+      const target = nbrs[Math.floor(Math.random() * nbrs.length)];
+      const tName = tTerm(state);
+      addLog(state, `⚡ OVER-SHIELD SHORT CIRCUIT! ${rm.name} sparked +1 ${tName} into ${state.rooms[target].name}!`, "threat");
+      setBoardEvent(state, "POWER GRID SHORT CIRCUIT!", `Excessive shields in ${rm.name} shorted circuits in ${state.rooms[target].name} (+1 ${tName})!`, false);
+      addThreatToRoom(state, target, new Set());
+      checkWinLoss(state);
+    }
+  }
+}
+
+function advanceTurn(state) {
+  const prevRound = state.round;
+  let tries = 0;
+  do {
+    state.turnIndex = (state.turnIndex + 1) % state.players.length;
+    if (state.turnIndex === 0) state.round += 1;
+    tries++;
+  } while (state.players[state.turnIndex].escaped && tries < state.players.length);
+
+  if (state.round > prevRound && (state.advLevel || 1) >= 2) {
+    const edges = shuffle(state.rooms.filter((_, i) => isEdgeRoom(i)));
+    if (edges.length >= 2) {
+      swapRooms(state, edges[0].gridIdx, edges[1].gridIdx);
+      addLog(state, `🌀 Zero-G Drift (Lv2): ${edges[0].name} & ${edges[1].name} swapped places!`, "act2");
+    }
+    if (state.advLevel >= 3 && state.faction === "solar") {
+      const shielded = state.rooms.filter(r => r.shields > 0);
+      if (shielded.length > 0) {
+        const pick = shielded[Math.floor(Math.random() * shielded.length)];
+        pick.shields -= 1;
+        addLog(state, `Lv3 Solar Storm! Burned 1 Shield in ${pick.name}!`, "threat");
+      }
+    }
+  }
+
+  const nextP = state.players[state.turnIndex];
+  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false };
+  if (state.faction === "solar") {
+    const rm = state.rooms[nextP.roomIdx];
+    if (rm.threat >= 2 && rm.shields === 0 && nextP.hand.length > 0) {
+      nextP.discard.push(nextP.hand.pop());
+      addLog(state, `Solar Flare! ${nextP.name} took Radiation in ${rm.name} and discarded 1 card!`, "threat");
+    }
+  }
+  addLog(state, `--- ${nextP.name}'s Turn ---`);
+}
+
+function applyAction(state, seatIdx, action) {
+  _activeState = state;
+  if (state.winner || seatIdx !== state.turnIndex) return false;
+  state.lastMovedRooms = [];
+  const p = state.players[seatIdx];
+  const pool = state.turnPool;
+
+  if (action.type === "shiftToEmpty") {
+    if (pool.swap <= 0) return false;
+    const targetCell = action.cellIdx;
+    if (state.rooms.some(r => r.cellIdx === targetCell)) return false;
+    const oldCell = state.rooms[p.roomIdx].cellIdx;
+    if (!areCellsAdjacent(oldCell, targetCell)) return false;
+    state.rooms[p.roomIdx].cellIdx = targetCell;
+    if (!isStationConnected(state.rooms)) {
+      state.rooms[p.roomIdx].cellIdx = oldCell;
+      return false;
+    }
+    pool.swap -= 1;
+    state.lastMovedRooms = [p.roomIdx];
+    addLog(state, `${p.name} shifted ${state.rooms[p.roomIdx].name} to a new dock!`);
+    return true;
+  }
+
+  if (action.type === "playCard") {
+    const card = p.hand.splice(action.handIdx, 1)[0];
+    if (!card) return false;
+    p.discard.push(card);
+    if (card.effects.energy) pool.energy += card.effects.energy;
+    if (card.effects.move) pool.move += card.effects.move;
+    if (card.effects.clear) pool.clear += card.effects.clear;
+    if (card.effects.shield) pool.shield += card.effects.shield;
+    if (card.effects.swap) pool.swap += card.effects.swap;
+    if (card.effects.draw) drawCardsForPlayer(p, card.effects.draw);
+    if (card.effects.selfThreat) {
+      addThreatToRoom(state, p.roomIdx, new Set());
+    }
+    if (card.effects.neighborThreat) {
+      const nbrs = getNeighbors(p.roomIdx);
+      if (nbrs.length > 0) {
+        const pick = nbrs[Math.floor(Math.random() * nbrs.length)];
+        addThreatToRoom(state, pick, new Set());
+      }
+    }
+    if (card.effects.addCollapse) {
+      state.collapse = Math.min(state.maxCollapse, state.collapse + card.effects.addCollapse);
+    }
+    addLog(state, `${p.name} played ${card.name}.`);
+    checkWinLoss(state);
+    return true;
+  }
+
+  if (action.type === "buyCard") {
+    const card = state.market[action.marketIdx];
+    if (!card) return false;
+    const inArmory = state.rooms[p.roomIdx].id === "armory" && card.isClear;
+    const qmDisc = p.role === "quartermaster" ? 1 : 0;
+    const cost = Math.max(1, card.cost - (inArmory ? 1 : 0) - qmDisc);
+    if (pool.energy < cost) return false;
+    pool.energy -= cost;
+    p.discard.push(card);
+    state.market.splice(action.marketIdx, 1);
+    if (state.marketDeck.length > 0) state.market.push(state.marketDeck.shift());
+    addLog(state, `${p.name} bought ${card.name} (${cost}⚡).`);
+    if (card.blackMarket) trackAgenda(state, p, "contraband");
+    return true;
+  }
+
+  if (action.type === "clickRoom") {
+    const targetIdx = action.roomIdx;
+    const targetRoom = state.rooms[targetIdx];
+    const myRoom = state.rooms[p.roomIdx];
+    const isAdj = getNeighbors(p.roomIdx).includes(targetIdx);
+
+    // Airlock jump to any edge room (checked before swap)
+    if (pool.airlockJump && isEdgeRoom(targetIdx) && targetIdx !== p.roomIdx) {
+      pool.airlockJump = false;
+      p.roomIdx = targetIdx;
+      addLog(state, `${p.name} airlock-jumped to ${targetRoom.name}!`);
+      if (!p.visitedRooms.includes(targetIdx)) {
+        p.visitedRooms.push(targetIdx);
+        trackAgenda(state, p, "explorer");
+      }
+      if (state.act === 2 && p.keycards.includes(targetRoom.id) && !p.keysFound.includes(targetRoom.id)) {
+        p.keysFound.push(targetRoom.id);
+        addLog(state, `${p.name} collected Keycard in ${targetRoom.name}!`, "act2");
+      }
+      return true;
+    }
+
+    // Swap mode priority
+    if (pool.swap > 0 && isAdj) {
+      pool.swap -= 1;
+      swapRooms(state, p.roomIdx, targetIdx);
+      addLog(state, `${p.name} swapped ${myRoom.name} with ${targetRoom.name}!`);
+      return true;
+    }
+
+    // Move to adjacent room (unless Medic is clearing from 1 room away)
+    const medicRemoteClear = p.role === "medic" && isAdj && pool.clear > 0 && (action.forceClear || pool.move < (targetRoom.locked ? 2 : 1));
+    if (isAdj && !medicRemoteClear) {
+      const freePilot = p.role === "pilot" && pool.firstMoveFree;
+      const moveCost = (targetRoom.locked ? 2 : 1);
+      if (!freePilot && pool.move < moveCost) return false;
+      if (freePilot) pool.firstMoveFree = false;
+      else pool.move -= moveCost;
+
+      if (state.faction === "hive" && myRoom.threat >= 2 && targetRoom.threat >= 2 && p.hand.length > 0) {
+        p.discard.push(p.hand.pop());
+        addLog(state, `Hive Mind forced ${p.name} to discard 1 card!`, "threat");
+      }
+      p.roomIdx = targetIdx;
+      addLog(state, `${p.name} moved to ${targetRoom.name}.`);
+      if (!p.visitedRooms.includes(targetIdx)) {
+        p.visitedRooms.push(targetIdx);
+        trackAgenda(state, p, "explorer");
+      }
+
+      // Check Escape Pods keycard pickup
+      if (state.act === 2 && p.keycards.includes(targetRoom.id) && !p.keysFound.includes(targetRoom.id)) {
+        p.keysFound.push(targetRoom.id);
+        addLog(state, `${p.name} collected Keycard in ${targetRoom.name}!`, "act2");
+      }
+      return true;
+    }
+
+    // Action on current room (or 1 away for Medic)
+    const canReach = (targetIdx === p.roomIdx) || (p.role === "medic" && isAdj);
+    if (canReach) {
+      const hasClearable = (!targetRoom.breached && targetRoom.threat > 0) || targetRoom.egg || targetRoom.locked || targetRoom.dataToken || (state.bossRoomIdx === targetIdx);
+      if (pool.clear > 0 && hasClearable) {
+        pool.clear -= 1;
+        if (state.bossRoomIdx === targetIdx) {
+          const nbrs = getNeighbors(targetIdx).filter(n => n !== p.roomIdx);
+          const pushTo = nbrs.length > 0 ? nbrs[Math.floor(Math.random() * nbrs.length)] : getNeighbors(targetIdx)[0];
+          if (pushTo !== undefined) state.bossRoomIdx = pushTo;
+          addLog(state, `${p.name} repelled The Stalker to ${state.rooms[state.bossRoomIdx].name}!`);
+        } else if (targetRoom.dataToken && state.act === 2) {
+          targetRoom.dataToken = false;
+          p.dataCollected += 1;
+          addLog(state, `${p.name} grabbed a Data Token! (${p.dataCollected}/2)`, "act2");
+        } else if (targetRoom.locked) {
+          targetRoom.locked = false;
+          trackAgenda(state, p, "responder");
+          addLog(state, `${p.name} unlocked ${targetRoom.name}.`);
+          if (state.advLevel >= 3 && state.faction === "aegis") {
+            const others = state.rooms.filter(r => !r.locked && !r.breached && r.gridIdx !== targetIdx);
+            if (others.length > 0) {
+              const relock = others[Math.floor(Math.random() * others.length)];
+              relock.locked = true;
+              addLog(state, `Lv3 A.E.G.I.S. Reroute! ${relock.name} was Locked!`, "threat");
+            }
+          }
+        } else if (targetRoom.egg) {
+          targetRoom.egg = false;
+          trackAgenda(state, p, "responder");
+          addLog(state, `${p.name} destroyed Alien Egg in ${targetRoom.name}.`);
+        } else if (!targetRoom.breached && targetRoom.threat > 0) {
+          targetRoom.threat -= 1;
+          pool.clearedThisTurn += 1;
+          trackAgenda(state, p, "responder");
+          if (p.role === "tactician" && pool.clearedThisTurn === 2) {
+            pool.energy += 1;
+            addLog(state, `Tactician bonus: +1 Energy!`);
+          }
+          addLog(state, `${p.name} cleared 1 Threat in ${targetRoom.name}.`);
+        }
+        return true;
+      }
+      if (pool.shield > 0 && targetIdx === p.roomIdx && !targetRoom.breached) {
+        pool.shield -= 1;
+        placeShieldInRoom(state, targetIdx, p.name, p);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  if (action.type === "useRolePassive") {
+    if (pool.passiveUsed) return false;
+    if (p.role === "engineer") {
+      if (state.rooms[p.roomIdx].breached) return false;
+      pool.passiveUsed = true;
+      placeShieldInRoom(state, p.roomIdx, `${p.name} (Engineer)`, p);
+      return true;
+    }
+    if (p.role === "hacker") {
+      pool.passiveUsed = true;
+      const top2 = state.threatDeck.slice(0, 2).map(c => c.name).join(" → ") || "Empty";
+      let unlocked = [];
+      for (const idx of [p.roomIdx, ...getNeighbors(p.roomIdx)]) {
+        if (state.rooms[idx].locked) {
+          state.rooms[idx].locked = false;
+          trackAgenda(state, p, "responder");
+          unlocked.push(state.rooms[idx].name);
+        }
+      }
+      const unlockMsg = unlocked.length ? ` Unlocked: ${unlocked.join(", ")}.` : "";
+      addLog(state, `${p.name} (Hacker) scanned Threat Deck: [${top2}].${unlockMsg}`);
+      setBoardEvent(state, "HACKER SCAN", `Next Threats: ${top2}.${unlockMsg}`, false);
+      return true;
+    }
+    return false;
+  }
+
+  if (action.type === "useRoomPower") {
+    const room = state.rooms[p.roomIdx];
+    if (pool.roomUsed || room.breached) return false;
+    if (room.action === "medbay" && pool.energy >= 1 && room.threat > 0) {
+      pool.energy -= 1; room.threat -= 1; pool.roomUsed = true; pool.clearedThisTurn += 1;
+      trackAgenda(state, p, "responder");
+      if (p.role === "tactician" && pool.clearedThisTurn === 2) pool.energy += 1;
+      addLog(state, `${p.name} used Medbay to clear 1 Threat.`);
+      return true;
+    }
+    if (room.action === "hydro" && pool.energy >= 1) {
+      pool.energy -= 1; drawCardsForPlayer(p, 1); pool.roomUsed = true;
+      addLog(state, `${p.name} used Hydroponics to draw 1 card.`);
+      return true;
+    }
+    if (room.action === "comms" && state.threatDeck.length > 0) {
+      pool.roomUsed = true;
+      addLog(state, `${p.name} peeked Comms: Next Threat is ${state.threatDeck[0].name}.`);
+      return true;
+    }
+    if (room.action === "lab" && p.hand.some(c => c.starter)) {
+      const idx = p.hand.findIndex(c => c.starter);
+      const trashed = p.hand.splice(idx, 1)[0];
+      pool.roomUsed = true;
+      addLog(state, `${p.name} trashed ${trashed.name} in the Lab.`);
+      return true;
+    }
+    if (room.action === "cargo" && state.players.some(o => o.idx !== p.idx && o.roomIdx === p.roomIdx)) {
+      pool.energy += 1; pool.roomUsed = true;
+      addLog(state, `${p.name} gained +1 Energy in Cargo Bay.`);
+      return true;
+    }
+    if (room.action === "engines" && pool.energy >= 1) {
+      pool.energy -= 1; pool.swap += 1; pool.roomUsed = true;
+      addLog(state, `${p.name} fired Engines (+1 Swap).`);
+      return true;
+    }
+    if (room.action === "airlock" && pool.move >= 2) {
+      pool.move -= 2; pool.airlockJump = true; pool.roomUsed = true;
+      addLog(state, `${p.name} opened the Airlock! Click any outer-edge room to jump there.`);
+      return true;
+    }
+    return false;
+  }
+
+  if (action.type === "attemptEscape") {
+    if (state.act !== 2 || p.escaped) return false;
+    const room = state.rooms[p.roomIdx];
+    const rts = state.routes;
+
+    const finishEscapeTurn = () => {
+      checkWinLoss(state);
+      if (!state.winner) {
+        p.discard.push(...p.hand);
+        p.hand = [];
+        drawCardsForPlayer(p, state.handSize || 5);
+        if (state.skipThreatThisTurn) {
+          state.skipThreatThisTurn = false;
+          addLog(state, "Emergency Stasis froze the station — 0 enemy cards drawn this turn!", "act2");
+        } else {
+          for (let i = 0; i < getThreatDrawCount(state); i++) drawOneThreat(state);
+        }
+        checkWinLoss(state);
+        if (!state.winner) advanceTurn(state);
+      }
+    };
+
+    if (action.route === "pods" && room.id === "hangar" && !room.breached && !rts.pods.claimedBy && p.keysFound.length >= 1 && pool.energy >= 4) {
+      rts.pods.claimedBy = p.name;
+      p.escaped = true; p.escapeMethod = "Escape Pod";
+      addLog(state, `${p.name} escaped in the Escape Pod!`, "act2");
+      finishEscapeTurn();
+      return true;
+    }
+    if (action.route === "heist" && room.id === "comms" && !room.breached && !rts.heist.claimedBy && p.dataCollected >= 2 && pool.energy >= 3) {
+      rts.heist.claimedBy = p.name;
+      p.escaped = true; p.escapeMethod = "Data Uplink";
+      addLog(state, `${p.name} transmitted the Black Box & escaped!`, "act2");
+      finishEscapeTurn();
+      return true;
+    }
+    if (action.route === "cryo" && room.id === "cryo" && !room.breached && !rts.cryo.claimedBy && pool.energy >= 6) {
+      rts.cryo.claimedBy = p.name;
+      p.escaped = true; p.escapeMethod = "Cryo Pod";
+      addLog(state, `${p.name} sealed into the Cryo Pod & survived!`, "act2");
+      finishEscapeTurn();
+      return true;
+    }
+    if (action.route === "shuttle" && rts.shuttle && room.id === "airlock" && !room.breached && !rts.shuttle.claimedBy && p.keysFound.length >= 1 && pool.energy >= 4) {
+      rts.shuttle.claimedBy = p.name;
+      p.escaped = true; p.escapeMethod = "Airlock Shuttle";
+      addLog(state, `${p.name} launched the Airlock Shuttle & escaped!`, "act2");
+      finishEscapeTurn();
+      return true;
+    }
+    if (action.route === "sacrifice" && room.id === "reactor" && !room.breached && room.threat === 0 && state.collapse >= (state.maxCollapse - 3) && state.collapse <= (state.maxCollapse - 1) && pool.energy >= 4) {
+      state.winner = `HEROIC SACRIFICE VICTORY! (${p.name} purged the Core — Fleet Saved!)`;
+      addLog(state, `${p.name} triggered the Reactor Purge! Everyone aboard perished, but the Threat is wiped out!`, "act2");
+      return true;
+    }
+    return false;
+  }
+
+  if (action.type === "assist") {
+    if (pool.assistUsed) return false;
+    const ally = state.players.find(o => o.idx !== p.idx && !o.escaped && (o.roomIdx === p.roomIdx || (p.role === "medic" && getNeighbors(p.roomIdx).includes(o.roomIdx))));
+    if (!ally || p.hand.length === 0) return false;
+    pool.assistUsed = true;
+    const card = p.hand.pop();
+    ally.hand.push(card);
+    addLog(state, `${p.name} gave ${card.name} to ${ally.name}.`);
+    return true;
+  }
+
+  if (action.type === "emergencyStasis") {
+    if (state.stasisUsed || pool.energy < 3) return false;
+    const critical = ["reactor", "hangar", "comms", "cryo"];
+    if (state.routes.shuttle) critical.push("airlock");
+    const candidates = state.rooms.filter(r => !r.breached && !critical.includes(r.id));
+    if (candidates.length === 0) return false;
+    pool.energy -= 3;
+    state.stasisUsed = true;
+    state.skipThreatThisTurn = true;
+    const sacrificed = candidates[Math.floor(Math.random() * candidates.length)];
+    sacrificed.breached = true;
+    addLog(state, `EMERGENCY STASIS! ${p.name} spent 3⚡ & vented ${sacrificed.name} (💀 BREACHED) to skip the enemy turn!`, "act2");
+    setBoardEvent(state, "EMERGENCY STASIS ACTIVATED", `${sacrificed.name} was permanently vented (💀) to freeze the enemy this turn!`, true);
+    return true;
+  }
+
+  if (action.type === "endTurn") {
+    state.lastMovedRooms = [];
+    p.discard.push(...p.hand);
+    p.hand = [];
+    drawCardsForPlayer(p, state.handSize || 5);
+
+    if (state.skipThreatThisTurn) {
+      state.skipThreatThisTurn = false;
+      addLog(state, "Emergency Stasis froze the station — 0 enemy cards drawn this turn!", "act2");
+    } else {
+      const threats = getThreatDrawCount(state);
+      for (let i = 0; i < threats; i++) {
+        drawOneThreat(state);
+      }
+    }
+
+    checkWinLoss(state);
+    if (!state.winner) {
+      advanceTurn(state);
+    }
+    return true;
+  }
+
+  return false;
+}
+
+// ---------------- UI & NETWORKING ----------------
+function getMySeat() {
+  if (!G) return 0;
+  if (net.mode === "local") return G.turnIndex;
+  const idx = G.players.findIndex(p => p.peerId === net.myPeerId);
+  return idx === -1 ? 0 : idx;
+}
+
+function sendAction(action) {
+  if (net.mode === "client") {
+    net.hostConn.send({ type: "action", action });
+  } else {
+    const seat = getMySeat();
+    if (applyAction(G, seat, action)) {
+      broadcastState();
+      renderGame();
+    }
+  }
+}
+
+function broadcastState() {
+  if (net.mode !== "host") return;
+  for (const c of net.conns) {
+    if (c.open) c.send({ type: "state", state: G });
+  }
+}
+
+function renderLobby() {
+  const list = document.getElementById("lobby-players-list");
+  list.innerHTML = "";
+  const roleKeys = Object.keys(ROLES);
+  for (let i = 0; i < 4; i++) {
+    const p = net.lobbyPlayers[i];
+    const div = document.createElement("div");
+    div.className = "player-slot";
+    if (p) {
+      const isMe = (p.peerId === net.myPeerId);
+      const opts = roleKeys.map(rk => `<option value="${rk}" ${p.role === rk ? "selected" : ""}>${ROLES[rk].name}</option>`).join("");
+      div.innerHTML = `<strong>${p.name}</strong>` +
+        (isMe ? `<select class="lobby-role-select">${opts}</select>` : `<span class="muted">Role: ${ROLES[p.role || roleKeys[i % roleKeys.length]].name}</span>`);
+      if (isMe) {
+        div.querySelector("select").onchange = (e) => {
+          const newRole = e.target.value;
+          if (net.mode === "host") {
+            p.role = newRole;
+            renderLobby();
+            net.conns.forEach(c => c.open && c.send({ type: "lobby", players: net.lobbyPlayers }));
+          } else if (net.mode === "client") {
+            net.hostConn.send({ type: "pickRole", role: newRole });
+          }
+        };
+      }
+    } else {
+      div.innerHTML = `<strong class="muted">Open Slot ${i + 1}</strong><span class="muted">Waiting...</span>`;
+    }
+    list.appendChild(div);
+  }
+  document.getElementById("lobby-status").textContent = `Players in lobby: ${net.lobbyPlayers.length} / 4 (2–4 recommended)`;
+  const startBtn = document.getElementById("btn-start-game");
+  if (net.mode === "host") {
+    startBtn.classList.remove("hidden");
+    startBtn.disabled = net.lobbyPlayers.length < 1;
+  }
+}
+
+function renderGame() {
+  if (!G) return;
+  _activeState = G;
+  document.getElementById("lobby-screen").classList.add("hidden");
+  document.getElementById("game-screen").classList.remove("hidden");
+
+  const mySeat = getMySeat();
+  const me = G.players[mySeat];
+  const isMyTurn = (G.turnIndex === mySeat) && !G.winner;
+
+  // Top bar
+  const phaseBadge = document.getElementById("phase-badge");
+  phaseBadge.textContent = G.act === 1 ? "ACT 1: CO-OP" : "ACT 2: EVACUATION";
+  phaseBadge.className = `badge ${G.act === 1 ? "act1" : "act2"}`;
+
+  const fBadge = document.getElementById("faction-badge");
+  fBadge.textContent = `${FACTIONS[G.faction].name} (Lv ${G.advLevel || 1})`;
+  fBadge.title = FACTIONS[G.faction].rule;
+
+  const pips = document.getElementById("collapse-pips");
+  pips.innerHTML = "";
+  for (let i = 1; i <= G.maxCollapse; i++) {
+    const d = document.createElement("div");
+    d.className = "collapse-pip" + (i <= G.collapse ? " filled" : "");
+    pips.appendChild(d);
+  }
+  document.getElementById("collapse-count").textContent = `${G.collapse} / ${G.maxCollapse}`;
+  document.getElementById("turn-indicator").textContent = G.winner ? `WINNER: ${G.winner}` : `Turn: ${G.players[G.turnIndex].name}`;
+  document.getElementById("btn-restart").classList.toggle("hidden", net.mode === "client");
+
+  // Market
+  document.getElementById("market-deck-count").textContent = `${G.marketDeck.length} left`;
+  const mList = document.getElementById("market-list");
+  mList.innerHTML = "";
+  G.market.forEach((c, idx) => {
+    const inArmory = G.rooms[me.roomIdx].id === "armory" && c.isClear;
+    const qmDisc = me.role === "quartermaster" ? 1 : 0;
+    const cost = Math.max(1, c.cost - (inArmory ? 1 : 0) - qmDisc);
+    const el = document.createElement("div");
+    el.className = "market-item" + (c.blackMarket ? " black-market" : "");
+    el.innerHTML = `
+      <img src="${c.art}" alt="${c.name}" />
+      <div>${c.blackMarket ? `<span class="bm-tag">Black Market</span>` : ""}<h4>${c.name}</h4><p>${fmtThreat(c.desc)}</p></div>
+      <button class="btn small primary" ${(!isMyTurn || G.turnPool.energy < cost) ? "disabled" : ""}>${cost}⚡</button>
+    `;
+    el.querySelector("button").onclick = () => sendAction({ type: "buyCard", marketIdx: idx });
+    mList.appendChild(el);
+  });
+
+  // 6x4 Station Grid (12 rooms + 12 empty space cells)
+  const grid = document.getElementById("station-grid");
+  grid.innerHTML = "";
+  const adjSet = new Set(getNeighbors(me.roomIdx));
+  const cellToRoom = new Map();
+  G.rooms.forEach((rm, idx) => cellToRoom.set(rm.cellIdx, idx));
+
+  for (let cell = 0; cell < 24; cell++) {
+    if (!cellToRoom.has(cell)) {
+      const empty = document.createElement("div");
+      let canShiftHere = false;
+      if (isMyTurn && G.turnPool.swap > 0 && areCellsAdjacent(G.rooms[me.roomIdx].cellIdx, cell)) {
+        const oldC = G.rooms[me.roomIdx].cellIdx;
+        G.rooms[me.roomIdx].cellIdx = cell;
+        canShiftHere = isStationConnected(G.rooms);
+        G.rooms[me.roomIdx].cellIdx = oldC;
+      }
+      empty.className = "empty-cell" + (canShiftHere ? " shift-target" : "");
+      if (canShiftHere) {
+        empty.textContent = "⇄ SHIFT HERE";
+        empty.onclick = () => sendAction({ type: "shiftToEmpty", cellIdx: cell });
+      }
+      grid.appendChild(empty);
+      continue;
+    }
+
+    const idx = cellToRoom.get(cell);
+    const rm = G.rooms[idx];
+    const limit = getOverloadLimit(G, idx);
+    const tile = document.createElement("div");
+    tile.className = "room-tile";
+    if (idx === me.roomIdx) tile.classList.add("my-room");
+    else if (adjSet.has(idx) || (G.turnPool.airlockJump && isEdgeRoom(idx))) tile.classList.add("adj-room");
+    if (rm.threat >= limit - 1) tile.classList.add("danger");
+    if (rm.breached) tile.classList.add("breached-room");
+    if ((G.lastMovedRooms || []).includes(idx)) tile.classList.add("room-moved");
+
+    const pawnsHtml = G.players.filter(pl => !pl.escaped && pl.roomIdx === idx).map(pl =>
+      `<span class="pawn-dot" style="background:${ROLES[pl.role].color}">${pl.idx === 0 ? `<img class="pawn-avatar" src="assets/astronaut.jpg" alt="Host" />` : ""}${pl.name}</span>`
+    ).join("");
+
+    let pipHtml = "";
+    const pipTotal = Math.max(limit, rm.threat);
+    for (let t = 1; t <= pipTotal; t++) {
+      pipHtml += `<span class="t-pip ${t <= rm.threat ? `on ${G.faction}` : ""}"></span>`;
+    }
+
+    const badges = [
+      G.bossRoomIdx === idx ? `<span class="room-token-badge boss" title="The Stalker Boss! Spend 1 Clear to repel">👾 BOSS</span>` : "",
+      rm.breached ? `<span class="room-token-badge breached" title="Breached: Offline & Unfixable">💀</span>` : "",
+      rm.shields > 0 ? `<span class="room-token-badge shield" title="Shields">⛨${rm.shields}</span>` : "",
+      rm.egg ? `<span class="room-token-badge egg" title="Alien Egg">🥚</span>` : "",
+      rm.locked ? `<span class="room-token-badge lock" title="Locked">🔒</span>` : "",
+      rm.dataToken ? `<span class="room-token-badge data" title="Data Token">💾</span>` : ""
+    ].filter(Boolean).join("");
+
+    tile.innerHTML = `
+      <img class="room-bg" src="${rm.art}" alt="${rm.name}" />
+      <div class="room-overlay">
+        <div class="room-top">
+          <span class="room-name">${rm.name}</span>
+          <span class="room-badges">${badges}</span>
+        </div>
+        <div class="room-mid">${pawnsHtml}</div>
+        <div class="room-bottom">
+          <div class="room-rule">${fmtThreat(rm.rule)}</div>
+          <div class="threat-row">
+            <div class="threat-pips">${pipHtml}</div>
+            ${(idx === me.roomIdx && rm.action && !rm.breached && isMyTurn && !G.turnPool.roomUsed) ? `<button class="room-use-btn">Use</button>` : ""}
+            ${(me.role === "medic" && adjSet.has(idx) && isMyTurn && G.turnPool.clear > 0 && ((!rm.breached && rm.threat > 0) || rm.egg || rm.locked || rm.dataToken || G.bossRoomIdx === idx)) ? `<button class="room-clear-btn">⌖ Clear</button>` : ""}
+          </div>
+        </div>
+      </div>
+    `;
+    const useBtn = tile.querySelector(".room-use-btn");
+    if (useBtn) {
+      useBtn.onclick = (e) => { e.stopPropagation(); sendAction({ type: "useRoomPower" }); };
+    }
+    const clrBtn = tile.querySelector(".room-clear-btn");
+    if (clrBtn) {
+      clrBtn.onclick = (e) => { e.stopPropagation(); sendAction({ type: "clickRoom", roomIdx: idx, forceClear: true }); };
+    }
+    tile.onclick = () => { if (isMyTurn) sendAction({ type: "clickRoom", roomIdx: idx }); };
+    grid.appendChild(tile);
+  }
+
+  // Scenario & Log
+  const sDesc = document.getElementById("scenario-desc");
+  const escDiv = document.getElementById("escape-progress");
+  if (G.act === 1) {
+    sDesc.innerHTML = `Survive Act 1 together and build your decks! <strong>Protocol Fracture</strong> triggers when Station Collapse hits <strong>${G.act2Trigger} / ${G.maxCollapse}</strong>.<br><br><em>Faction (${FACTIONS[G.faction].name}): ${FACTIONS[G.faction].rule}</em>`;
+    escDiv.innerHTML = "";
+  } else {
+    const hangar = G.rooms.find(r => r.id === "hangar");
+    const comms = G.rooms.find(r => r.id === "comms");
+    const cryo = G.rooms.find(r => r.id === "cryo");
+    const airlock = G.rooms.find(r => r.id === "airlock");
+    const rts = G.routes;
+    const statusOf = (rt, rm) => rm.breached ? "💀 DESTROYED" : (rt.claimedBy ? `✅ ${rt.claimedBy}` : "OPEN");
+
+    const sacMin = G.maxCollapse - 3, sacMax = G.maxCollapse - 1;
+    sDesc.innerHTML = `<strong>Escape Routes (1 slot each):</strong><br>
+      🚀 <strong>Hangar Pod:</strong> ${statusOf(rts.pods, hangar)}<br>
+      📡 <strong>Comms Uplink:</strong> ${statusOf(rts.heist, comms)}<br>
+      ❄️ <strong>Cryo Pod:</strong> ${statusOf(rts.cryo, cryo)}<br>
+      ${rts.shuttle ? `🛸 <strong>Airlock Shuttle:</strong> ${statusOf(rts.shuttle, airlock)}<br>` : ""}
+      💥 <strong>Sacrifice (Collapse ${sacMin}–${sacMax}):</strong> 0-${tTerm()} Reactor + 4⚡`;
+
+    const myRoom = G.rooms[me.roomIdx];
+    const canPods = isMyTurn && !me.escaped && myRoom.id === "hangar" && !myRoom.breached && !rts.pods.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
+    const canHeist = isMyTurn && !me.escaped && myRoom.id === "comms" && !myRoom.breached && !rts.heist.claimedBy && me.dataCollected >= 2 && G.turnPool.energy >= 3;
+    const canCryo = isMyTurn && !me.escaped && myRoom.id === "cryo" && !myRoom.breached && !rts.cryo.claimedBy && G.turnPool.energy >= 6;
+    const canShuttle = rts.shuttle && isMyTurn && !me.escaped && myRoom.id === "airlock" && !myRoom.breached && !rts.shuttle.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
+    const canSac = isMyTurn && !me.escaped && myRoom.id === "reactor" && !myRoom.breached && myRoom.threat === 0 && G.collapse >= sacMin && G.collapse <= sacMax && G.turnPool.energy >= 4;
+
+    escDiv.innerHTML = `Your Key: ${me.keycards.map(k => (me.keysFound.includes(k) ? `✅ ${k}` : `⬜ ${k}`)).join(" ")} | Data: ${me.dataCollected}/2<br>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
+        <button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'pods'})" ${canPods ? "" : "disabled"}>🚀 Pod (4⚡)</button>
+        <button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'heist'})" ${canHeist ? "" : "disabled"}>📡 Uplink (3⚡)</button>
+        <button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'cryo'})" ${canCryo ? "" : "disabled"}>❄️ Cryo (6⚡)</button>
+        ${rts.shuttle ? `<button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'shuttle'})" ${canShuttle ? "" : "disabled"}>🛸 Shuttle (4⚡)</button>` : ""}
+        <button class="btn small danger" onclick="sendAction({type:'attemptEscape',route:'sacrifice'})" ${canSac ? "" : "disabled"}>💥 Sacrifice (4⚡)</button>
+      </div>`;
+  }
+  if (me.agenda) {
+    const agStatus = G.agendaClaimedBy ? `Claimed by ${G.agendaClaimedBy}` : `${me.agenda.progress}/${me.agenda.target} (+2⚡ & Draw 1)`;
+    escDiv.innerHTML += `<div style="margin-top:8px;padding-top:6px;border-top:1px solid #334155;font-size:0.74rem;color:#fbbf24;">🎯 <strong>Secret Agenda (${me.agenda.name}):</strong> ${fmtThreat(me.agenda.desc)} <em>[${agStatus}]</em></div>`;
+  }
+
+  document.getElementById("threat-deck-count").textContent = `Threat: ${G.threatDeck.length}`;
+  const logEl = document.getElementById("game-log");
+  logEl.innerHTML = G.log.map(l => `<div class="log-entry ${l.cls}">${l.text}</div>`).join("");
+
+  // Bottom bar
+  document.getElementById("my-role-badge").textContent = `${me.name} — ${ROLES[me.role].name}`;
+  document.getElementById("my-role-badge").style.background = ROLES[me.role].color;
+  document.getElementById("my-passive-text").textContent = fmtThreat(ROLES[me.role].passive);
+
+  document.getElementById("res-energy").textContent = G.turnPool.energy;
+  document.getElementById("res-move").textContent = G.turnPool.move + (me.role === "pilot" && G.turnPool.firstMoveFree ? " (+1 Free)" : "");
+  document.getElementById("res-clear").textContent = G.turnPool.clear;
+  document.getElementById("res-shield").textContent = G.turnPool.shield;
+  document.getElementById("res-swap").textContent = G.turnPool.swap;
+
+  const hasAllyInRange = G.players.some(o => o.idx !== me.idx && !o.escaped && (o.roomIdx === me.roomIdx || (me.role === "medic" && adjSet.has(o.roomIdx))));
+  document.getElementById("btn-passive").disabled = !isMyTurn || !["engineer", "hacker"].includes(me.role) || G.turnPool.passiveUsed;
+  document.getElementById("btn-assist").disabled = !isMyTurn || G.turnPool.assistUsed || me.hand.length === 0 || !hasAllyInRange;
+  const stasisBtn = document.getElementById("btn-stasis");
+  stasisBtn.disabled = !isMyTurn || G.stasisUsed || G.turnPool.energy < 3;
+  stasisBtn.textContent = G.stasisUsed ? "🛑 Stasis (Used)" : "🛑 Stasis (3⚡+💀)";
+  document.getElementById("btn-end-turn").disabled = !isMyTurn;
+
+  const handEl = document.getElementById("hand-cards");
+  handEl.innerHTML = "";
+  me.hand.forEach((c, idx) => {
+    const cardEl = document.createElement("div");
+    cardEl.className = "hand-card" + (c.blackMarket ? " black-market" : "");
+    cardEl.innerHTML = `
+      <img src="${c.art}" alt="${c.name}" />
+      <div class="hand-card-body">
+        ${c.blackMarket ? `<span class="bm-tag">Black Market</span>` : ""}
+        <h4>${c.name}</h4>
+        <p>${fmtThreat(c.desc)}</p>
+      </div>
+    `;
+    cardEl.onclick = () => { if (isMyTurn) sendAction({ type: "playCard", handIdx: idx }); };
+    handEl.appendChild(cardEl);
+  });
+
+  // Board / Enemy Turn Toast Pop-Up
+  if (G.lastBoardEvent && G.lastBoardEvent.id !== window._lastSeenEventId) {
+    window._lastSeenEventId = G.lastBoardEvent.id;
+    const toast = document.getElementById("threat-toast");
+    toast.className = "threat-toast" + (G.lastBoardEvent.isAct2 ? " act2" : "");
+    toast.innerHTML = `<h4>${G.lastBoardEvent.title}</h4><p>${G.lastBoardEvent.detail}</p>`;
+    toast.onclick = () => toast.classList.add("hidden");
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => toast.classList.add("hidden"), 4200);
+  }
+
+  // Start-of-Game Mission Briefing Pop-Up
+  if (G.matchId && window._shownIntroFor !== G.matchId && !G.winner) {
+    window._shownIntroFor = G.matchId;
+    window._shownEndFor = null;
+    const fac = FACTIONS[G.faction];
+    document.getElementById("modal-title").textContent = `MISSION BRIEFING — ${fac.name}`;
+    document.getElementById("modal-body").innerHTML = `
+      <p style="margin-bottom:10px;">${fac.intro}</p>
+      <p style="margin-bottom:10px;"><strong>Starting Position:</strong> All crew members begin in the <strong>Bridge</strong>.</p>
+      <p><strong>Objective:</strong> Work together to build your decks and keep Station Collapse below <strong>${G.act2Trigger} / ${G.maxCollapse}</strong>. When Collapse hits <strong>${G.act2Trigger}</strong>, <strong>Protocol Fracture</strong> triggers Act 2—opening <strong>${Object.keys(G.routes).length} unique Escape Routes</strong> (or a <strong>Reactor Sacrifice</strong>)!</p>
+    `;
+    document.getElementById("modal-overlay").classList.remove("hidden");
+  }
+
+  // End-of-Game Result Pop-Up
+  if (G.winner && window._shownEndFor !== G.matchId) {
+    window._shownEndFor = G.matchId;
+    const fac = FACTIONS[G.faction];
+    const isLoss = G.winner.startsWith("THE STATION");
+    const crewSummary = G.players.map(p =>
+      `<li><strong>${p.name}</strong> (${ROLES[p.role].name}): ${p.escaped ? `✅ Escaped via ${p.escapeMethod}` : "💀 Perished on station"}</li>`
+    ).join("");
+    document.getElementById("modal-title").textContent = isLoss ? "MISSION FAILED — STATION LOST" : "MISSION COMPLETE!";
+    document.getElementById("modal-body").innerHTML = `
+      <p style="margin-bottom:10px;font-size:1rem;"><strong>${isLoss ? fac.defeat : G.winner}</strong></p>
+      <p style="margin-bottom:8px;">Survived <strong>${G.round}</strong> round(s) | Final Collapse: <strong>${G.collapse} / ${G.maxCollapse}</strong></p>
+      <ul style="margin-left:18px;margin-bottom:14px;">${crewSummary}</ul>
+      ${net.mode !== "client" ? `<button id="btn-end-play-again" class="btn primary" style="width:100%;">Play Again (Choose Adversary)</button>` : ""}
+    `;
+    document.getElementById("modal-overlay").classList.remove("hidden");
+    const pa = document.getElementById("btn-end-play-again");
+    if (pa) pa.onclick = () => document.getElementById("btn-restart").click();
+  }
+}
+
+// ---------------- EVENT LISTENERS ----------------
+document.getElementById("btn-local-test").onclick = () => {
+  net.mode = "local";
+  const name = document.getElementById("host-name").value.trim() || "Commander";
+  const picked = document.getElementById("host-role").value || "engineer";
+  const pCount = parseInt(document.getElementById("local-player-count")?.value || "3", 10);
+  const others = Object.keys(ROLES).filter(r => r !== picked);
+  const botNames = ["Nova", "Vex", "Kael"];
+  const players = [{ peerId: "p1", name: `${name} (P1)`, role: picked }];
+  for (let i = 1; i < pCount; i++) {
+    players.push({ peerId: `p${i + 1}`, name: `${botNames[i - 1]} (P${i + 1})`, role: others[i - 1] });
+  }
+  const faction = document.getElementById("select-faction")?.value || "hive";
+  const advLevel = parseInt(document.getElementById("select-adv-level")?.value || "1", 10);
+  G = createInitialGameState(players, faction, advLevel);
+  renderGame();
+};
+
+document.getElementById("btn-create-lobby").onclick = () => {
+  const name = document.getElementById("host-name").value.trim() || "Host";
+  const picked = document.getElementById("host-role").value || "engineer";
+  const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+  net.mode = "host";
+  net.lobbyCode = code;
+  net.peer = new Peer(`sector9-${code}`);
+
+  net.peer.on("open", (id) => {
+    net.myPeerId = id;
+    net.lobbyPlayers = [{ peerId: id, name, role: picked }];
+    document.getElementById("lobby-start-panel").classList.add("hidden");
+    document.getElementById("lobby-waiting-panel").classList.remove("hidden");
+    document.getElementById("display-lobby-code").textContent = code;
+    renderLobby();
+  });
+
+  net.peer.on("connection", (conn) => {
+    net.conns.push(conn);
+    conn.on("data", (msg) => {
+      if (msg.type === "join" && !G && net.lobbyPlayers.length < 4) {
+        const roles = ["engineer", "medic", "pilot", "tactician"];
+        net.lobbyPlayers.push({ peerId: conn.peer, name: msg.name, role: roles[net.lobbyPlayers.length] });
+        renderLobby();
+        net.conns.forEach(c => c.open && c.send({ type: "lobby", players: net.lobbyPlayers }));
+      } else if (msg.type === "pickRole" && !G) {
+        const lp = net.lobbyPlayers.find(x => x.peerId === conn.peer);
+        if (lp && ROLES[msg.role]) {
+          lp.role = msg.role;
+          renderLobby();
+          net.conns.forEach(c => c.open && c.send({ type: "lobby", players: net.lobbyPlayers }));
+        }
+      } else if (msg.type === "action" && G) {
+        const seat = G.players.findIndex(p => p.peerId === conn.peer);
+        if (seat !== -1 && applyAction(G, seat, msg.action)) {
+          broadcastState();
+          renderGame();
+        }
+      }
+    });
+  });
+
+  net.peer.on("error", (err) => {
+    document.getElementById("lobby-error").textContent = `Connection error: ${err.type}`;
+  });
+};
+
+document.getElementById("btn-join-lobby").onclick = () => {
+  const name = document.getElementById("join-name").value.trim() || "Crew";
+  const code = document.getElementById("join-code").value.trim().toUpperCase();
+  if (!code) return;
+  net.mode = "client";
+  net.peer = new Peer();
+
+  net.peer.on("open", (id) => {
+    net.myPeerId = id;
+    const conn = net.peer.connect(`sector9-${code}`);
+    net.hostConn = conn;
+    conn.on("open", () => {
+      document.getElementById("lobby-start-panel").classList.add("hidden");
+      document.getElementById("lobby-waiting-panel").classList.remove("hidden");
+      document.getElementById("display-lobby-code").textContent = code;
+      conn.send({ type: "join", name });
+    });
+    conn.on("data", (msg) => {
+      if (msg.type === "lobby") {
+        net.lobbyPlayers = msg.players;
+        renderLobby();
+      } else if (msg.type === "state") {
+        G = msg.state;
+        renderGame();
+      }
+    });
+  });
+
+  net.peer.on("error", (err) => {
+    document.getElementById("lobby-error").textContent = `Could not join lobby: ${err.type}`;
+  });
+};
+
+document.getElementById("btn-start-game").onclick = () => {
+  const faction = document.getElementById("select-faction").value;
+  const advLevel = parseInt(document.getElementById("select-adv-level")?.value || "1", 10);
+  G = createInitialGameState(net.lobbyPlayers, faction, advLevel);
+  broadcastState();
+  renderGame();
+};
+
+document.getElementById("btn-copy-code").onclick = () => {
+  navigator.clipboard?.writeText(net.lobbyCode);
+};
+
+document.getElementById("btn-passive").onclick = () => sendAction({ type: "useRolePassive" });
+document.getElementById("btn-assist").onclick = () => sendAction({ type: "assist" });
+document.getElementById("btn-stasis").onclick = () => sendAction({ type: "emergencyStasis" });
+document.getElementById("btn-end-turn").onclick = () => sendAction({ type: "endTurn" });
+
+document.getElementById("btn-restart").onclick = () => {
+  if (net.mode === "client") return;
+  const opts = Object.keys(FACTIONS).map(k =>
+    `<option value="${k}" ${G.faction === k ? "selected" : ""}>${FACTIONS[k].name}</option>`
+  ).join("");
+  document.getElementById("modal-title").textContent = "Restart Mission — Choose Adversary";
+  document.getElementById("modal-body").innerHTML = `
+    <p style="margin-bottom:8px;">Keep the same Adversary &amp; Level or switch:</p>
+    <select id="restart-faction-select">${opts}</select>
+    <select id="restart-level-select">
+      <option value="1" ${(G.advLevel||1)===1?"selected":""}>Level 1 — Standard (Core Rules)</option>
+      <option value="2" ${(G.advLevel||1)===2?"selected":""}>Level 2 — Zero-G Drift (2 edge rooms swap every round)</option>
+      <option value="3" ${(G.advLevel||1)===3?"selected":""}>Level 3 — Apex Protocol (Zero-G Drift + Adversary Signature Twist)</option>
+    </select>
+    <button id="btn-confirm-restart" class="btn primary" style="width:100%;margin-top:6px;">Start New Mission</button>
+  `;
+  document.getElementById("modal-overlay").classList.remove("hidden");
+  document.getElementById("btn-confirm-restart").onclick = () => {
+    const chosenFaction = document.getElementById("restart-faction-select").value;
+    const chosenLevel = parseInt(document.getElementById("restart-level-select").value, 10);
+    const playersInfo = G.players.map(p => ({ peerId: p.peerId, name: p.name, role: p.role }));
+    window._lastSeenEventId = 0;
+    G = createInitialGameState(playersInfo, chosenFaction, chosenLevel);
+    document.getElementById("modal-overlay").classList.add("hidden");
+    broadcastState();
+    renderGame();
+  };
+};
+
+document.getElementById("btn-rules").onclick = () => {
+  document.getElementById("modal-title").textContent = "SECTOR NINE — Quick Rules";
+  document.getElementById("modal-body").innerHTML = `
+    <p><strong>1. Play Cards:</strong> Click cards in your hand to gain ⚡ Energy, ➤ Move, ⌖ Clear, ⛨ Shield, or ⇄ Swap Rooms.</p><br>
+    <p><strong>2. Click Rooms:</strong> Click an adjacent room to Move (or Swap). Click your current room to Clear Threat or place a Shield.</p><br>
+    <p><strong>3. Buy Upgrades:</strong> Spend ⚡ Energy in the Station Market on the left.</p><br>
+    <p><strong>4. End Turn:</strong> Draws 5 new cards and flips 1 Threat Card (2 in Act 2). At <strong>3 Threat</strong>, a room <strong>Overloads</strong> (+1 Collapse and +1 Threat to neighbors)!</p>
+  `;
+  document.getElementById("modal-overlay").classList.remove("hidden");
+};
+document.getElementById("btn-close-modal").onclick = () => document.getElementById("modal-overlay").classList.add("hidden");
