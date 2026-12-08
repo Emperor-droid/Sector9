@@ -78,6 +78,7 @@ const MARKET_CARDS = [
   ...Array(2).fill(null).map(() => ({ name: "Warp Relay", cost: 5, desc: "Move 4 rooms", art: "assets/card_1.jpg", effects: { move: 4 } })),
   ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", cost: 5, isClear: true, desc: "-1 Collapse, Clear 1", art: "assets/card_nano.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Scrapper", cost: 3, desc: "Draw 1, Trash 1 Starter", art: "assets/card_bm_laser.jpg", effects: { draw: 1, trashStarter: 1 } })),
   // Black Market (High power + Risk!)
   { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
   { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_bm_laser.jpg", effects: { clear: 3, neighborThreat: 1 } },
@@ -514,17 +515,37 @@ function drawOneThreat(state) {
       setBoardEvent(state, "Card Drawn: Low-Pressure Drift", `+1 ${tTerm(state)} drifted into lowest room: ${target.name}.${chainStr}${stalkerNote}`, false);
     }
   } else if (card.type === "surge") {
-    const active = state.rooms.filter(r => !r.breached);
-    if (active.length > 0) {
-      const target = active[Math.floor(Math.random() * active.length)];
-      const chain = [];
+    // Pandemic-style Intensify: hit a fresh bottom room for +2, then shuffle discard pile onto TOP of Threat Deck!
+    let botIdx = -1;
+    for (let k = state.threatDeck.length - 1; k >= 0; k--) {
+      if (state.threatDeck[k].type === "room") { botIdx = k; break; }
+    }
+    let target = null;
+    if (botIdx !== -1) {
+      const botCard = state.threatDeck.splice(botIdx, 1)[0];
+      state.threatDiscard.push(botCard);
+      target = state.rooms.find(r => r.id === botCard.roomId && !r.breached) || null;
+    }
+    if (!target) {
+      const active = state.rooms.filter(r => !r.breached);
+      if (active.length > 0) target = active[Math.floor(Math.random() * active.length)];
+    }
+    const chain = [];
+    if (target) {
       addLog(state, `CASCADE SURGE! +2 Threat hits ${target.name}!`, "threat");
       addThreatToRoom(state, target.gridIdx, new Set(), chain);
       addThreatToRoom(state, target.gridIdx, new Set(), chain);
-      const stalkerNote = moveStalker(state);
-      const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
-      setBoardEvent(state, "Card Drawn: Cascade Surge!", `+2 ${tTerm(state)} surged into ${target.name}!${chainStr}${stalkerNote}`, false);
     }
+    // Reshuffle seen discard cards (non-surge) onto top of Threat Deck
+    const seen = state.threatDiscard.filter(c => c.type !== "surge");
+    state.threatDiscard = state.threatDiscard.filter(c => c.type === "surge");
+    const hotTop = shuffle(seen);
+    state.threatDeck = [...hotTop, ...state.threatDeck];
+    const hotNames = hotTop.map(c => c.name).join(", ") || "None";
+    addLog(state, `⚠️ INTENSIFY: Reshuffled [${hotNames}] back onto TOP of Threat Deck!`, "act2");
+    const stalkerNote = moveStalker(state);
+    const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
+    setBoardEvent(state, "Card Drawn: Cascade Surge!", `${target ? `+2 ${tTerm(state)} hit ${target.name}.` : ""}${chainStr}${stalkerNote} Hot Top Deck: [${hotNames}]`, true);
   } else if (card.type === "shear") {
     const edges = state.rooms.filter((_, i) => isEdgeRoom(i)).sort((a, b) => b.threat - a.threat);
     if (edges.length >= 2) {
@@ -954,7 +975,7 @@ function applyAction(state, seatIdx, action) {
       return true;
     }
     if (room.action === "lab" && p.hand.some(c => c.starter)) {
-      const idx = p.hand.findIndex(c => c.starter);
+      const idx = (action.cardIdx !== undefined && p.hand[action.cardIdx]?.starter) ? action.cardIdx : p.hand.findIndex(c => c.starter);
       const trashed = p.hand.splice(idx, 1)[0];
       pool.roomUsed = true;
       addLog(state, `${p.name} trashed ${trashed.name} in the Lab.`);
@@ -1073,12 +1094,20 @@ function applyAction(state, seatIdx, action) {
     return true;
   }
 
+  if (action.type === "trashCard") {
+    if (action.handIdx === undefined || !p.hand[action.handIdx]?.starter) return false;
+    const trashed = p.hand.splice(action.handIdx, 1)[0];
+    addLog(state, `${p.name} scrapped ${trashed.name} permanently.`);
+    return true;
+  }
+
   if (action.type === "assist") {
     if (pool.assistUsed) return false;
     const ally = state.players.find(o => o.idx !== p.idx && !o.escaped && (o.roomIdx === p.roomIdx || (p.role === "medic" && getNeighbors(p.roomIdx).includes(o.roomIdx))));
     if (!ally || p.hand.length === 0) return false;
+    const cIdx = (action.cardIdx !== undefined && p.hand[action.cardIdx]) ? action.cardIdx : (p.hand.length - 1);
     pool.assistUsed = true;
-    const card = p.hand.pop();
+    const card = p.hand.splice(cIdx, 1)[0];
     ally.hand.push(card);
     addLog(state, `${p.name} gave ${card.name} to ${ally.name}.`);
     return true;
@@ -1328,7 +1357,16 @@ function renderGame() {
     `;
     const useBtn = tile.querySelector(".room-use-btn");
     if (useBtn) {
-      useBtn.onclick = (e) => { e.stopPropagation(); sendAction({ type: "useRoomPower" }); };
+      useBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (rm.action === "lab" && me.hand.some(c => c.starter)) {
+          openCardPicker("Lab — Choose a Starter Card to Trash", c => c.starter, (cIdx) => {
+            sendAction({ type: "useRoomPower", cardIdx: cIdx });
+          });
+        } else {
+          sendAction({ type: "useRoomPower" });
+        }
+      };
     }
     const clrBtn = tile.querySelector(".room-clear-btn");
     if (clrBtn) {
@@ -1463,7 +1501,19 @@ function renderGame() {
         <p>${fmtThreat(c.desc)}</p>
       </div>
     `;
-    cardEl.onclick = () => { if (isMyTurn) sendAction({ type: "playCard", handIdx: idx }); };
+    cardEl.onclick = () => {
+      if (!isMyTurn) return;
+      const needsTrash = c.effects?.trashStarter;
+      sendAction({ type: "playCard", handIdx: idx });
+      if (needsTrash && G) {
+        const curMe = G.players[getMySeat()];
+        if (curMe.hand.some(hc => hc.starter)) {
+          openCardPicker("Scrapper — Choose a Starter Card to Trash", hc => hc.starter, (cIdx) => {
+            sendAction({ type: "trashCard", handIdx: cIdx });
+          });
+        }
+      }
+    };
     handEl.appendChild(cardEl);
   });
 
@@ -1663,8 +1713,42 @@ document.getElementById("btn-sound").onclick = () => {
   document.getElementById("btn-sound").textContent = sfxEnabled ? "🔊 SFX" : "🔇 Muted";
 };
 
+function openCardPicker(title, filterFn, onPick) {
+  if (!G) return;
+  const me = G.players[getMySeat()];
+  const choices = me.hand.map((c, idx) => ({ c, idx })).filter(x => filterFn(x.c));
+  if (choices.length === 0) return;
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-body").innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+      ${choices.map(x => `
+        <button class="btn small secondary pick-card-btn" data-idx="${x.idx}" style="text-align:center;min-width:110px;">
+          <strong>${x.c.name}</strong><br><span style="font-size:0.72rem;color:#94a3b8;">${fmtThreat(x.c.desc)}</span>
+        </button>
+      `).join("")}
+    </div>
+  `;
+  document.getElementById("modal-overlay").classList.remove("hidden");
+  document.querySelectorAll(".pick-card-btn").forEach(btn => {
+    btn.onclick = () => {
+      const cIdx = parseInt(btn.getAttribute("data-idx"), 10);
+      document.getElementById("modal-overlay").classList.add("hidden");
+      onPick(cIdx);
+    };
+  });
+}
+
 document.getElementById("btn-passive").onclick = () => sendAction({ type: "useRolePassive" });
-document.getElementById("btn-assist").onclick = () => sendAction({ type: "assist" });
+document.getElementById("btn-assist").onclick = () => {
+  if (!G) return;
+  const me = G.players[getMySeat()];
+  const adj = new Set(getNeighbors(me.roomIdx));
+  const ally = G.players.find(o => o.idx !== me.idx && !o.escaped && (o.roomIdx === me.roomIdx || (me.role === "medic" && adj.has(o.roomIdx))));
+  if (!ally) return;
+  openCardPicker(`Assist ${ally.name} — Choose a Card to Give`, () => true, (cIdx) => {
+    sendAction({ type: "assist", cardIdx: cIdx });
+  });
+};
 document.getElementById("btn-stasis").onclick = () => sendAction({ type: "emergencyStasis" });
 document.getElementById("btn-end-turn").onclick = () => sendAction({ type: "endTurn" });
 
