@@ -567,7 +567,9 @@ function triggerFracture(state) {
   const teamGoals = [
     { id: "contain", name: "Total Containment", desc: "Clear ALL active rooms to 0 Threat & 0 Eggs." },
     { id: "shields", name: "Shield Grid", desc: "Have 5+ rooms Shielded at once & Reactor Core at 0 Threat." },
-    { id: "sweep", name: "Station Sweep", desc: "Reduce total Threat across the whole station to ≤ 3 (with 0 Eggs/Locks)." }
+    { id: "sweep", name: "Station Sweep", desc: "Reduce total Threat across the whole station to ≤ 3 (with 0 Eggs/Locks)." },
+    { id: "power", name: "Power Grid", desc: "Have Reactor Core, Bridge & Engines all at 0 Threat at once." },
+    { id: "perimeter", name: "Perimeter Seal", desc: "Keep all outer-edge rooms at ≤ 1 Threat (with 0 Eggs)." }
   ];
   state.teamGoal = teamGoals[Math.floor(Math.random() * teamGoals.length)];
 
@@ -617,6 +619,14 @@ function checkWinLoss(state) {
       const totalThreat = state.rooms.reduce((s, r) => s + (r.breached ? 0 : r.threat), 0);
       const anyEggLock = state.rooms.some(r => !r.breached && (r.egg || r.locked));
       teamWon = totalThreat <= 3 && !anyEggLock;
+    } else if (state.teamGoal.id === "power") {
+      const coreIds = ["reactor", "bridge", "engines"];
+      teamWon = coreIds.every(id => {
+        const rm = state.rooms.find(r => r.id === id);
+        return rm && !rm.breached && rm.threat === 0;
+      });
+    } else if (state.teamGoal.id === "perimeter") {
+      teamWon = state.rooms.every((r, idx) => !isEdgeRoom(idx) || r.breached || (r.threat <= 1 && !r.egg));
     }
     if (teamWon) {
       state.winner = `TEAM VICTORY: ${state.teamGoal.name.toUpperCase()}!`;
@@ -1361,6 +1371,15 @@ function renderGame() {
       } else if (tg.id === "sweep") {
         const tot = G.rooms.reduce((s, r) => s + (r.breached ? 0 : r.threat), 0);
         tgProg = `${tot} total ${tTerm()}`;
+      } else if (tg.id === "power") {
+        const ok = ["reactor", "bridge", "engines"].filter(id => {
+          const rm = G.rooms.find(r => r.id === id);
+          return rm && !rm.breached && rm.threat === 0;
+        }).length;
+        tgProg = `${ok}/3 Core rooms at 0`;
+      } else if (tg.id === "perimeter") {
+        const bad = G.rooms.filter((r, i) => isEdgeRoom(i) && !r.breached && (r.threat > 1 || r.egg)).length;
+        tgProg = `${bad} edge rooms left`;
       }
     }
     sDesc.innerHTML = `<strong>Escape Routes (1 slot each):</strong><br>${routeLines}
