@@ -230,25 +230,25 @@ input, select {
 
 .threat-toast {
   position: absolute;
-  top: 46px;
+  top: 42px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
-  background: rgba(15, 23, 42, 0.96);
+  background: rgba(15, 23, 42, 0.98);
   border: 2px solid #ef4444;
-  box-shadow: 0 12px 35px rgba(239, 68, 68, 0.45);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.85), 0 0 24px rgba(239, 68, 68, 0.45);
   border-radius: 12px;
-  padding: 12px 18px;
-  min-width: 300px;
-  max-width: 460px;
+  padding: 14px 20px;
+  min-width: 320px;
+  max-width: 480px;
   text-align: center;
-  cursor: pointer;
   animation: popIn 0.2s ease-out;
 }
-.threat-toast.act2 { border-color: #e879f9; box-shadow: 0 12px 35px rgba(232, 121, 249, 0.45); }
-.threat-toast h4 { font-size: 0.95rem; color: #f87171; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.6px; }
+.threat-toast.act2 { border-color: #e879f9; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.85), 0 0 24px rgba(232, 121, 249, 0.45); }
+.threat-toast h4 { font-size: 0.98rem; color: #f87171; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.6px; }
 .threat-toast.act2 h4 { color: #e879f9; }
-.threat-toast p { font-size: 0.84rem; color: #f1f5f9; line-height: 1.35; }
+.threat-toast p { font-size: 0.86rem; color: #f1f5f9; line-height: 1.4; margin-bottom: 10px; }
+.toast-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 0.75rem; color: #94a3b8; }
 @keyframes popIn { from { opacity: 0; transform: translate(-50%, -10px) scale(0.95); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 
 .pawn-dot {
@@ -528,6 +528,30 @@ input, select {
 .res-pill.swap { border-color: #2dd4bf; color: #2dd4bf; }
 
 .turn-controls { display: flex; gap: 8px; }
+
+.hand-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.pile-box {
+  width: 78px;
+  height: 92px;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #162032 0%, #0b1120 100%);
+  border: 2px solid #38bdf8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.pile-box.discard-pile { border-color: #64748b; }
+.pile-label { font-size: 0.65rem; font-weight: 900; letter-spacing: 1px; color: #94a3b8; margin-bottom: 4px; }
+.pile-count { font-size: 1.45rem; font-weight: 900; color: #f8fafc; }
 
 .hand-cards {
   display: flex;

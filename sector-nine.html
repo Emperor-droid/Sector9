@@ -122,7 +122,7 @@
         <div id="market-list" class="market-list"></div>
       </aside>
 
-      <!-- CENTER: 4x3 STATION GRID -->
+      <!-- CENTER: 6x4 STATION GRID -->
       <section class="board-area">
         <div id="action-hint" class="action-hint">Play cards from your hand, then click rooms to Move, Clear, or Swap.</div>
         <div id="threat-toast" class="threat-toast hidden"></div>
@@ -168,7 +168,17 @@
         </div>
       </div>
 
-      <div id="hand-cards" class="hand-cards"></div>
+      <div class="hand-row">
+        <div class="pile-box draw-pile" title="Your Draw Pile">
+          <div class="pile-label">DRAW</div>
+          <div id="draw-pile-count" class="pile-count">5</div>
+        </div>
+        <div id="hand-cards" class="hand-cards"></div>
+        <div class="pile-box discard-pile" title="Your Discard Pile">
+          <div class="pile-label">DISCARD</div>
+          <div id="discard-pile-count" class="pile-count">0</div>
+        </div>
+      </div>
     </footer>
   </div>
 

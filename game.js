@@ -60,7 +60,10 @@ const ROOM_TEMPLATES = [
   { id: "cargo", name: "Cargo Bay", art: "assets/room_8.jpg", rule: "1/turn: +1 Energy w/ ally.", action: "cargo" },
   { id: "airlock", name: "Airlock", art: "assets/room_9.jpg", rule: "2 Moves → Jump to edge.", action: "airlock" },
   { id: "engines", name: "Engines", art: "assets/room_10.jpg", rule: "1 Energy → Swap w/ neighbor.", action: "engines" },
-  { id: "cryo", name: "Cryo Bay", art: "assets/room_11.jpg", rule: "Neighbors Overload at 4." }
+  { id: "cryo", name: "Cryo Bay", art: "assets/room_11.jpg", rule: "Neighbors Overload at 4." },
+  { id: "tele_a", name: "Teleporter A", art: "assets/room_6.jpg", rule: "1/turn: 1 Move → Jump to Teleporter B.", action: "tele_a" },
+  { id: "tele_b", name: "Teleporter B", art: "assets/room_7.jpg", rule: "1/turn: 1 Move → Jump to Teleporter A.", action: "tele_b" },
+  { id: "transit", name: "Hyper-Tube", art: "assets/room_10.jpg", rule: "Gain +1 Move on entry (1/turn)." }
 ];
 
 const MARKET_CARDS = [
@@ -74,6 +77,7 @@ const MARKET_CARDS = [
   ...Array(2).fill(null).map(() => ({ name: "Overclock", cost: 5, desc: "Draw 2, +1 Energy", art: "assets/card_0.jpg", effects: { draw: 2, energy: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Warp Relay", cost: 5, desc: "Move 4 rooms", art: "assets/card_1.jpg", effects: { move: 4 } })),
   ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", cost: 5, isClear: true, desc: "-1 Collapse, Clear 1", art: "assets/card_nano.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
   // Black Market (High power + Risk!)
   { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
   { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_bm_laser.jpg", effects: { clear: 3, neighborThreat: 1 } },
@@ -129,27 +133,26 @@ function makeStarterDeck(roleKey) {
 }
 
 function generateStationCells() {
-  // 6x4 grid (24 cells). Pick from varied 12-room layouts or random walk!
+  // 6x4 grid (24 cells). Pick from varied 15-room layouts or random walk!
   const presets = [
-    // L-Shape
-    [0, 6, 12, 18, 19, 20, 21, 13, 14, 7, 1, 22],
-    // Compact 4x3 centered
-    [1, 2, 3, 4, 7, 8, 9, 10, 13, 14, 15, 16],
-    // Cross / Twin Wings
-    [2, 3, 7, 8, 9, 10, 13, 14, 15, 16, 20, 21],
-    // U-Ring Station
-    [0, 1, 4, 5, 6, 11, 12, 13, 14, 15, 16, 17],
-    // S-Corridor
-    [0, 1, 2, 8, 9, 10, 11, 17, 16, 22, 21, 20]
+    // L-Shape Wing (15 rooms)
+    [0, 6, 12, 18, 19, 20, 21, 22, 13, 14, 7, 1, 2, 8, 15],
+    // Compact 5x3 (15 rooms)
+    [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16],
+    // Twin Wings / Cross (15 rooms)
+    [2, 3, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 19, 20, 21],
+    // U-Ring Station (15 rooms)
+    [0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 20],
+    // S-Corridor (15 rooms)
+    [0, 1, 2, 3, 8, 9, 10, 11, 15, 16, 17, 20, 21, 22, 23]
   ];
   if (Math.random() < 0.65) {
     return presets[Math.floor(Math.random() * presets.length)];
   }
-  // Random contiguous 12-cell walk on 6x4
   const start = 8 + Math.floor(Math.random() * 2);
   const chosen = [start];
   const set = new Set(chosen);
-  while (chosen.length < 12) {
+  while (chosen.length < 15) {
     const frontier = [];
     for (const c of chosen) {
       const r = Math.floor(c / 6), col = c % 6;
@@ -207,21 +210,25 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
       escaped: false,
       escapeMethod: null,
       agenda: pCount >= 2 ? { ...agendaPool[idx % agendaPool.length], progress: 0 } : null,
+      agendaDone: false,
+      agendaPendingChoice: false,
+      permMoveBonus: 0,
       visitedRooms: [bridgeIdx]
     };
   });
 
-  // Build Threat Deck: 12 Room cards + 3 Hull Shear + 3 System Surge (18 cards total)
+  // Build Threat Deck: 15 Room cards + 4 Low-Pressure Drift + 3 Hull Shear + 2 Cascade Surge (24 cards)
   const roomThreats = shuffle(ROOM_TEMPLATES.map(r => ({ type: "room", roomId: r.id, name: r.name })));
+  const drifts = Array(4).fill(null).map(() => ({ type: "drift", name: "Low-Pressure Drift" }));
   const shears = Array(3).fill(null).map(() => ({ type: "shear", name: "Hull Shear" }));
-  const surges = Array(3).fill(null).map(() => ({ type: "surge", name: "Cascade Surge" }));
-  const threatDeck = shuffle([...roomThreats, ...shears, ...surges]);
+  const surges = Array(2).fill(null).map(() => ({ type: "surge", name: "Cascade Surge" }));
+  const threatDeck = shuffle([...roomThreats, ...drifts, ...shears, ...surges]);
 
   const marketDeck = shuffle(MARKET_CARDS);
   const market = marketDeck.splice(0, 6);
 
-  const maxCollapse = pCount === 1 ? 5 : (pCount === 2 ? 6 : (pCount === 4 ? 10 : 8));
-  const act2Trigger = pCount <= 2 ? 2 : (pCount === 4 ? 4 : 3);
+  const maxCollapse = pCount === 1 ? 7 : (pCount === 2 ? 8 : (pCount === 4 ? 12 : 10));
+  const act2Trigger = pCount <= 2 ? 3 : (pCount === 4 ? 5 : 4);
 
   const state = {
     matchId: Math.random().toString(36).slice(2),
@@ -234,15 +241,9 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     act2Trigger,
     handSize,
     advLevel,
-    agendaClaimedBy: null,
     faction: factionKey,
     bossRoomIdx: null,
-    routes: {
-      pods: { name: "Escape Pod (Hangar)", claimedBy: null },
-      heist: { name: "Data Uplink (Comms)", claimedBy: null },
-      cryo: { name: "Cryo Pod (Cryo Bay)", claimedBy: null },
-      ...(pCount >= 4 ? { shuttle: { name: "Airlock Shuttle (Airlock)", claimedBy: null } } : {})
-    },
+    routes: {},
     winner: null,
     rooms,
     players,
@@ -250,13 +251,14 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     market,
     threatDeck,
     threatDiscard: [],
-    lastBoardEvent: null,
+    boardEvents: [],
     lastMovedRooms: [],
     eventSeq: 0,
     overloadSeq: 0,
     stasisUsed: false,
     skipThreatThisTurn: false,
-    turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false },
+    lastHint: "",
+    turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false },
     log: [{ text: "Mission started! Survive Act 1 together.", cls: "" }]
   };
   _activeState = state;
@@ -284,11 +286,13 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     }
   }
 
-  // Initial 3 threats
-  for (let i = 0; i < 3; i++) {
-    drawOneThreat(state);
+  // Calm initial 3 threats (3 distinct non-Bridge rooms, 1 Threat each, no Stalker movement)
+  const setupRooms = shuffle(nonBridge).slice(0, 3);
+  for (const sr of setupRooms) {
+    sr.threat = 1;
+    addLog(state, `Initial ${tTerm(state)} detected in ${sr.name}.`, "threat");
   }
-  state.lastBoardEvent = null;
+  state.boardEvents = [];
   return state;
 }
 
@@ -345,9 +349,11 @@ function addLog(state, text, cls = "") {
 
 function getOverloadLimit(state, roomIdx) {
   const room = state.rooms[roomIdx];
-  if (room.egg) return 2;
+  let limit = 3;
   const adjCryo = getNeighbors(roomIdx).some(n => state.rooms[n].id === "cryo");
-  return adjCryo ? 4 : 3;
+  if (adjCryo) limit += 1;
+  if (room.egg) limit -= 1;
+  return Math.max(2, limit);
 }
 
 function moveStalker(state) {
@@ -402,16 +408,18 @@ function getThreatDrawCount(state) {
   return state.turnIndex === state.players.length - 1 ? 2 : 1;
 }
 
-function addThreatToRoom(state, roomIdx, overloadedSet) {
+function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
   const room = state.rooms[roomIdx];
   if (room.breached) {
     state.collapse = Math.min(state.maxCollapse, state.collapse + 1);
     addLog(state, `${room.name} is BREACHED! Threat spills straight to +1 Collapse!`, "threat");
+    chainLog.push(`${room.name} (Breached) → +1 Collapse`);
     return;
   }
   if (room.shields > 0) {
     room.shields -= 1;
     addLog(state, `Shield in ${room.name} blocked 1 Threat!`);
+    chainLog.push(`${room.name} (Shield blocked)`);
     return;
   }
   if (state.faction === "aegis" && room.threat >= 2 && !room.locked) {
@@ -431,9 +439,11 @@ function addThreatToRoom(state, roomIdx, overloadedSet) {
     if (room.overloadedOnce) {
       room.breached = true;
       addLog(state, `${room.name} BREACHED! Permanently offline & unfixable! (+${colInc} Collapse)`, "threat");
+      chainLog.push(`${room.name} BREACHED (+${colInc} Collapse)`);
     } else {
       room.overloadedOnce = true;
       addLog(state, `OVERLOAD in ${room.name}! (+${colInc} Collapse)`, "threat");
+      chainLog.push(`${room.name} OVERLOADED (+${colInc} Collapse)`);
     }
     if (state.faction === "alien" && !room.breached) room.egg = true;
     if (state.advLevel >= 3 && state.faction === "hive") {
@@ -445,14 +455,16 @@ function addThreatToRoom(state, roomIdx, overloadedSet) {
       }
     }
     for (const n of getNeighbors(roomIdx)) {
-      addThreatToRoom(state, n, overloadedSet);
+      addThreatToRoom(state, n, overloadedSet, chainLog);
     }
   }
 }
 
 function setBoardEvent(state, title, detail, isAct2 = false) {
   state.eventSeq = (state.eventSeq || 0) + 1;
-  state.lastBoardEvent = { id: state.eventSeq, title, detail, isAct2 };
+  if (!state.boardEvents) state.boardEvents = [];
+  state.boardEvents.push({ id: state.eventSeq, title, detail, isAct2 });
+  if (state.boardEvents.length > 15) state.boardEvents.shift();
 }
 
 function drawOneThreat(state) {
@@ -471,6 +483,7 @@ function drawOneThreat(state) {
     if (idx !== -1) {
       const rm = state.rooms[idx];
       addLog(state, `Threat hits ${card.name}.`, "threat");
+      const chain = [];
       let extra = "";
       if (state.faction === "alien" && rm.egg) {
         const neighbors = getNeighbors(idx);
@@ -481,22 +494,36 @@ function drawOneThreat(state) {
           state.rooms[hatchTarget].egg = true;
           addLog(state, `Lv3 Queen's Brood! ${state.rooms[hatchTarget].name} gained a new Egg!`, "threat");
         }
-        addThreatToRoom(state, hatchTarget, new Set());
+        addThreatToRoom(state, hatchTarget, new Set(), chain);
       }
-      addThreatToRoom(state, idx, new Set());
+      addThreatToRoom(state, idx, new Set(), chain);
       const stalkerNote = moveStalker(state);
+      const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
       const tName = FACTIONS[state.faction].threatTerm;
-      setBoardEvent(state, `${FACTIONS[state.faction].name}: ${card.name}`, `+1 ${tName} added to ${card.name}.${extra}${stalkerNote}`, false);
+      setBoardEvent(state, `Card Drawn: ${card.name}`, `+1 ${tName} added to ${card.name}.${extra}${chainStr}${stalkerNote}`, false);
+    }
+  } else if (card.type === "drift") {
+    const active = state.rooms.filter(r => !r.breached).sort((a, b) => a.threat - b.threat);
+    if (active.length > 0) {
+      const target = active[0];
+      const chain = [];
+      addLog(state, `LOW-PRESSURE DRIFT: +1 Threat hits lowest room (${target.name}).`, "threat");
+      addThreatToRoom(state, target.gridIdx, new Set(), chain);
+      const stalkerNote = moveStalker(state);
+      const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
+      setBoardEvent(state, "Card Drawn: Low-Pressure Drift", `+1 ${tTerm(state)} drifted into lowest room: ${target.name}.${chainStr}${stalkerNote}`, false);
     }
   } else if (card.type === "surge") {
     const active = state.rooms.filter(r => !r.breached);
     if (active.length > 0) {
       const target = active[Math.floor(Math.random() * active.length)];
+      const chain = [];
       addLog(state, `CASCADE SURGE! +2 Threat hits ${target.name}!`, "threat");
-      addThreatToRoom(state, target.gridIdx, new Set());
-      addThreatToRoom(state, target.gridIdx, new Set());
+      addThreatToRoom(state, target.gridIdx, new Set(), chain);
+      addThreatToRoom(state, target.gridIdx, new Set(), chain);
       const stalkerNote = moveStalker(state);
-      setBoardEvent(state, "CASCADE SURGE!", `+2 ${tTerm(state)} surged into ${target.name}!${stalkerNote}`, false);
+      const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
+      setBoardEvent(state, "Card Drawn: Cascade Surge!", `+2 ${tTerm(state)} surged into ${target.name}!${chainStr}${stalkerNote}`, false);
     }
   } else if (card.type === "shear") {
     const edges = state.rooms.filter((_, i) => isEdgeRoom(i)).sort((a, b) => b.threat - a.threat);
@@ -505,10 +532,12 @@ function drawOneThreat(state) {
       addLog(state, `HULL SHEAR! Swapped ${edges[0].name} and ${edges[1].name}.`, "threat");
     }
     const rIdx = state.rooms.findIndex(r => r.id === "reactor");
-    if (rIdx !== -1) addThreatToRoom(state, rIdx, new Set());
+    const chain = [];
+    if (rIdx !== -1) addThreatToRoom(state, rIdx, new Set(), chain);
     const stalkerNote = moveStalker(state);
+    const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
     if (edges.length >= 2) {
-      setBoardEvent(state, "HULL SHEAR!", `Station shifted! Swapped ${edges[0].name} & ${edges[1].name}, +1 Threat to Reactor Core.${stalkerNote}`, false);
+      setBoardEvent(state, "Card Drawn: Hull Shear!", `Swapped ${edges[0].name} & ${edges[1].name}, +1 ${tTerm(state)} to Reactor Core.${chainStr}${stalkerNote}`, false);
     }
   }
 }
@@ -523,13 +552,24 @@ function swapRooms(state, idxA, idxB) {
 
 function triggerFracture(state) {
   state.act = 2;
-  const rCount = Object.keys(state.routes).length;
-  addLog(state, `PROTOCOL FRACTURE! All ${rCount} Escape Routes are now open! (1 slot each)`, "act2");
+  const allPossible = [
+    { key: "pods", name: "Escape Pod (Hangar)", roomId: "hangar" },
+    { key: "heist", name: "Data Uplink (Comms)", roomId: "comms" },
+    { key: "cryo", name: "Cryo Pod (Cryo Bay)", roomId: "cryo" },
+    { key: "shuttle", name: "Airlock Shuttle (Airlock)", roomId: "airlock" },
+    { key: "cure", name: "Bio-Cure (Lab)", roomId: "lab" }
+  ];
+  const needCount = state.players.length >= 4 ? 4 : 3;
+  const chosen = shuffle(allPossible).slice(0, needCount);
+  state.routes = {};
+  for (const r of chosen) state.routes[r.key] = { name: r.name, claimedBy: null };
 
-  // Setup Escape Pod keycards (1 per player) + 3 Data Tokens for Comms Uplink
-  const nonHangar = state.rooms.filter(r => r.id !== "hangar" && r.id !== "bridge").map(r => r.id);
+  addLog(state, `PROTOCOL FRACTURE! ${needCount} Escape Routes opened: ${chosen.map(c => c.name).join(", ")} (or Stabilize ALL rooms to 0)!`, "act2");
+
+  // Setup keycards (1 per player) + 3 Data Tokens
+  const nonBridge = state.rooms.filter(r => r.id !== "bridge" && r.id !== "hangar" && r.id !== "airlock").map(r => r.id);
   for (const p of state.players) {
-    p.keycards = shuffle(nonHangar).slice(0, 1);
+    p.keycards = shuffle(nonBridge).slice(0, 1);
     p.keysFound = [];
   }
   const bridgeIdx = state.rooms.findIndex(r => r.id === "bridge");
@@ -556,7 +596,15 @@ function drawCardsForPlayer(player, count) {
 function checkWinLoss(state) {
   if (state.act === 1 && state.collapse >= state.act2Trigger && state.collapse < state.maxCollapse) {
     triggerFracture(state);
-    setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, "Act 2: Escape Routes are open (1 slot each) — or Sacrifice in a 0-Threat Reactor Core!", true);
+    setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, `Act 2: ${Object.values(state.routes).map(r => r.name).join(", ")} are open — or Stabilize all rooms to 0!`, true);
+  }
+  if (state.act === 2) {
+    const allClear = state.rooms.every(r => (r.breached || (r.threat === 0 && !r.egg)));
+    if (allClear && !state.winner) {
+      state.winner = "STATION STABILIZED! (Full Team Co-op Victory!)";
+      addLog(state, "ALL THREATS CONTAINED! The crew saved Sector Nine together!", "act2");
+      return;
+    }
   }
   const escaped = state.players.filter(p => p.escaped);
   if (escaped.length === state.players.length) {
@@ -576,15 +624,14 @@ function checkWinLoss(state) {
 }
 
 function trackAgenda(state, p, kind) {
-  if (!p.agenda || state.agendaClaimedBy) return;
+  if (!p.agenda || p.agendaDone) return;
   if (p.agenda.id === kind) {
     p.agenda.progress += 1;
     if (p.agenda.progress >= p.agenda.target) {
-      state.agendaClaimedBy = p.name;
-      state.turnPool.energy += 2;
-      drawCardsForPlayer(p, 1);
-      addLog(state, `🎯 ${p.name} completed Secret Agenda (${p.agenda.name}) first! Gained +2⚡ & Draw 1!`, "act2");
-      setBoardEvent(state, "SECRET AGENDA CLAIMED!", `${p.name} completed "${p.agenda.name}" first and claimed +2⚡ & Draw 1!`, true);
+      p.agendaDone = true;
+      p.agendaPendingChoice = true;
+      addLog(state, `🎯 ${p.name} completed Secret Agenda (${p.agenda.name})! Pick your reward!`, "act2");
+      setBoardEvent(state, "SECRET AGENDA COMPLETE!", `${p.name} completed "${p.agenda.name}"! Choose your reward in the Mission panel.`, true);
     }
   }
 }
@@ -633,7 +680,7 @@ function advanceTurn(state) {
   }
 
   const nextP = state.players[state.turnIndex];
-  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false };
+  state.turnPool = { energy: 0, move: (nextP.permMoveBonus || 0), clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
   if (state.faction === "solar") {
     const rm = state.rooms[nextP.roomIdx];
     if (rm.threat >= 2 && rm.shields === 0 && nextP.hand.length > 0) {
@@ -648,6 +695,7 @@ function applyAction(state, seatIdx, action) {
   _activeState = state;
   if (state.winner || seatIdx !== state.turnIndex) return false;
   state.lastMovedRooms = [];
+  state.lastHint = "";
   const p = state.players[seatIdx];
   const pool = state.turnPool;
 
@@ -690,6 +738,9 @@ function applyAction(state, seatIdx, action) {
     }
     if (card.effects.addCollapse) {
       state.collapse = Math.min(state.maxCollapse, state.collapse + card.effects.addCollapse);
+    }
+    if (card.effects.reduceCollapse) {
+      state.collapse = Math.max(0, state.collapse - card.effects.reduceCollapse);
     }
     addLog(state, `${p.name} played ${card.name}.`);
     checkWinLoss(state);
@@ -757,6 +808,11 @@ function applyAction(state, seatIdx, action) {
       }
       p.roomIdx = targetIdx;
       addLog(state, `${p.name} moved to ${targetRoom.name}.`);
+      if (targetRoom.id === "transit" && !pool.transitUsed) {
+        pool.transitUsed = true;
+        pool.move += 1;
+        addLog(state, `Hyper-Tube boost! ${p.name} gained +1 Move.`);
+      }
       if (!p.visitedRooms.includes(targetIdx)) {
         p.visitedRooms.push(targetIdx);
         trackAgenda(state, p, "explorer");
@@ -891,7 +947,22 @@ function applyAction(state, seatIdx, action) {
       addLog(state, `${p.name} opened the Airlock! Click any outer-edge room to jump there.`);
       return true;
     }
-    return false;
+    if ((room.action === "tele_a" || room.action === "tele_b") && pool.move >= 1) {
+      const destId = room.action === "tele_a" ? "tele_b" : "tele_a";
+      const destRoom = state.rooms.find(r => r.id === destId);
+      if (destRoom && !destRoom.breached) {
+        pool.move -= 1; pool.roomUsed = true;
+        p.roomIdx = destRoom.gridIdx;
+        addLog(state, `${p.name} teleported to ${destRoom.name}!`);
+        if (!p.visitedRooms.includes(destRoom.gridIdx)) {
+          p.visitedRooms.push(destRoom.gridIdx);
+          trackAgenda(state, p, "explorer");
+        }
+        return true;
+      }
+    }
+    state.lastHint = `Cannot use ${room.name} right now (check Energy, Move, or room conditions).`;
+    return true;
   }
 
   if (action.type === "attemptEscape") {
@@ -916,21 +987,21 @@ function applyAction(state, seatIdx, action) {
       }
     };
 
-    if (action.route === "pods" && room.id === "hangar" && !room.breached && !rts.pods.claimedBy && p.keysFound.length >= 1 && pool.energy >= 4) {
+    if (action.route === "pods" && rts.pods && room.id === "hangar" && !room.breached && !rts.pods.claimedBy && p.keysFound.length >= 1 && pool.energy >= 4) {
       rts.pods.claimedBy = p.name;
       p.escaped = true; p.escapeMethod = "Escape Pod";
       addLog(state, `${p.name} escaped in the Escape Pod!`, "act2");
       finishEscapeTurn();
       return true;
     }
-    if (action.route === "heist" && room.id === "comms" && !room.breached && !rts.heist.claimedBy && p.dataCollected >= 2 && pool.energy >= 3) {
+    if (action.route === "heist" && rts.heist && room.id === "comms" && !room.breached && !rts.heist.claimedBy && p.dataCollected >= 2 && pool.energy >= 3) {
       rts.heist.claimedBy = p.name;
       p.escaped = true; p.escapeMethod = "Data Uplink";
       addLog(state, `${p.name} transmitted the Black Box & escaped!`, "act2");
       finishEscapeTurn();
       return true;
     }
-    if (action.route === "cryo" && room.id === "cryo" && !room.breached && !rts.cryo.claimedBy && pool.energy >= 6) {
+    if (action.route === "cryo" && rts.cryo && room.id === "cryo" && !room.breached && !rts.cryo.claimedBy && pool.energy >= 6) {
       rts.cryo.claimedBy = p.name;
       p.escaped = true; p.escapeMethod = "Cryo Pod";
       addLog(state, `${p.name} sealed into the Cryo Pod & survived!`, "act2");
@@ -944,12 +1015,34 @@ function applyAction(state, seatIdx, action) {
       finishEscapeTurn();
       return true;
     }
+    if (action.route === "cure" && rts.cure && room.id === "lab" && !room.breached && !rts.cure.claimedBy && p.dataCollected >= 1 && pool.energy >= 4) {
+      rts.cure.claimedBy = p.name;
+      p.escaped = true; p.escapeMethod = "Bio-Cure Shuttle";
+      addLog(state, `${p.name} synthesized the Bio-Cure & escaped!`, "act2");
+      finishEscapeTurn();
+      return true;
+    }
     if (action.route === "sacrifice" && room.id === "reactor" && !room.breached && room.threat === 0 && state.collapse >= (state.maxCollapse - 3) && state.collapse <= (state.maxCollapse - 1) && pool.energy >= 4) {
       state.winner = `HEROIC SACRIFICE VICTORY! (${p.name} purged the Core — Fleet Saved!)`;
       addLog(state, `${p.name} triggered the Reactor Purge! Everyone aboard perished, but the Threat is wiped out!`, "act2");
       return true;
     }
     return false;
+  }
+
+  if (action.type === "agendaReward") {
+    if (!p.agendaPendingChoice) return false;
+    p.agendaPendingChoice = false;
+    if (action.choice === "burst") {
+      pool.energy += 2;
+      drawCardsForPlayer(p, 1);
+      addLog(state, `🎯 ${p.name} claimed Agenda Burst (+2⚡ & Draw 1)!`, "act2");
+    } else if (action.choice === "perm") {
+      p.permMoveBonus = (p.permMoveBonus || 0) + 1;
+      pool.move += 1;
+      addLog(state, `🎯 ${p.name} claimed Permanent +1 Move every turn!`, "act2");
+    }
+    return true;
   }
 
   if (action.type === "assist") {
@@ -1216,6 +1309,8 @@ function renderGame() {
     grid.appendChild(tile);
   }
 
+  document.getElementById("action-hint").textContent = G.lastHint || "Play cards from your hand, then click rooms to Move, Clear, or Swap.";
+
   // Scenario & Log
   const sDesc = document.getElementById("scenario-desc");
   const escDiv = document.getElementById("escape-progress");
@@ -1223,40 +1318,54 @@ function renderGame() {
     sDesc.innerHTML = `Survive Act 1 together and build your decks! <strong>Protocol Fracture</strong> triggers when Station Collapse hits <strong>${G.act2Trigger} / ${G.maxCollapse}</strong>.<br><br><em>Faction (${FACTIONS[G.faction].name}): ${FACTIONS[G.faction].rule}</em>`;
     escDiv.innerHTML = "";
   } else {
-    const hangar = G.rooms.find(r => r.id === "hangar");
-    const comms = G.rooms.find(r => r.id === "comms");
-    const cryo = G.rooms.find(r => r.id === "cryo");
-    const airlock = G.rooms.find(r => r.id === "airlock");
+    const findRm = id => G.rooms.find(r => r.id === id);
     const rts = G.routes;
     const statusOf = (rt, rm) => rm.breached ? "💀 DESTROYED" : (rt.claimedBy ? `✅ ${rt.claimedBy}` : "OPEN");
 
     const sacMin = G.maxCollapse - 3, sacMax = G.maxCollapse - 1;
-    sDesc.innerHTML = `<strong>Escape Routes (1 slot each):</strong><br>
-      🚀 <strong>Hangar Pod:</strong> ${statusOf(rts.pods, hangar)}<br>
-      📡 <strong>Comms Uplink:</strong> ${statusOf(rts.heist, comms)}<br>
-      ❄️ <strong>Cryo Pod:</strong> ${statusOf(rts.cryo, cryo)}<br>
-      ${rts.shuttle ? `🛸 <strong>Airlock Shuttle:</strong> ${statusOf(rts.shuttle, airlock)}<br>` : ""}
-      💥 <strong>Sacrifice (Collapse ${sacMin}–${sacMax}):</strong> 0-${tTerm()} Reactor + 4⚡`;
+    let routeLines = "";
+    if (rts.pods) routeLines += `🚀 <strong>Hangar Pod:</strong> ${statusOf(rts.pods, findRm("hangar"))}<br>`;
+    if (rts.heist) routeLines += `📡 <strong>Comms Uplink:</strong> ${statusOf(rts.heist, findRm("comms"))}<br>`;
+    if (rts.cryo) routeLines += `❄️ <strong>Cryo Pod:</strong> ${statusOf(rts.cryo, findRm("cryo"))}<br>`;
+    if (rts.shuttle) routeLines += `🛸 <strong>Airlock Shuttle:</strong> ${statusOf(rts.shuttle, findRm("airlock"))}<br>`;
+    if (rts.cure) routeLines += `🧬 <strong>Lab Bio-Cure:</strong> ${statusOf(rts.cure, findRm("lab"))}<br>`;
+
+    const activeRoomsLeft = G.rooms.filter(r => !r.breached && (r.threat > 0 || r.egg)).length;
+    sDesc.innerHTML = `<strong>Escape Routes (1 slot each):</strong><br>${routeLines}
+      💥 <strong>Sacrifice (Collapse ${sacMin}–${sacMax}):</strong> 0-${tTerm()} Reactor + 4⚡<br>
+      🛡️ <strong>Team Win:</strong> Clear all rooms to 0 (${activeRoomsLeft} left)`;
 
     const myRoom = G.rooms[me.roomIdx];
-    const canPods = isMyTurn && !me.escaped && myRoom.id === "hangar" && !myRoom.breached && !rts.pods.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
-    const canHeist = isMyTurn && !me.escaped && myRoom.id === "comms" && !myRoom.breached && !rts.heist.claimedBy && me.dataCollected >= 2 && G.turnPool.energy >= 3;
-    const canCryo = isMyTurn && !me.escaped && myRoom.id === "cryo" && !myRoom.breached && !rts.cryo.claimedBy && G.turnPool.energy >= 6;
+    const canPods = rts.pods && isMyTurn && !me.escaped && myRoom.id === "hangar" && !myRoom.breached && !rts.pods.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
+    const canHeist = rts.heist && isMyTurn && !me.escaped && myRoom.id === "comms" && !myRoom.breached && !rts.heist.claimedBy && me.dataCollected >= 2 && G.turnPool.energy >= 3;
+    const canCryo = rts.cryo && isMyTurn && !me.escaped && myRoom.id === "cryo" && !myRoom.breached && !rts.cryo.claimedBy && G.turnPool.energy >= 6;
     const canShuttle = rts.shuttle && isMyTurn && !me.escaped && myRoom.id === "airlock" && !myRoom.breached && !rts.shuttle.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
+    const canCure = rts.cure && isMyTurn && !me.escaped && myRoom.id === "lab" && !myRoom.breached && !rts.cure.claimedBy && me.dataCollected >= 1 && G.turnPool.energy >= 4;
     const canSac = isMyTurn && !me.escaped && myRoom.id === "reactor" && !myRoom.breached && myRoom.threat === 0 && G.collapse >= sacMin && G.collapse <= sacMax && G.turnPool.energy >= 4;
 
     escDiv.innerHTML = `Your Key: ${me.keycards.map(k => (me.keysFound.includes(k) ? `✅ ${k}` : `⬜ ${k}`)).join(" ")} | Data: ${me.dataCollected}/2<br>
       <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
-        <button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'pods'})" ${canPods ? "" : "disabled"}>🚀 Pod (4⚡)</button>
-        <button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'heist'})" ${canHeist ? "" : "disabled"}>📡 Uplink (3⚡)</button>
-        <button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'cryo'})" ${canCryo ? "" : "disabled"}>❄️ Cryo (6⚡)</button>
+        ${rts.pods ? `<button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'pods'})" ${canPods ? "" : "disabled"}>🚀 Pod (4⚡)</button>` : ""}
+        ${rts.heist ? `<button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'heist'})" ${canHeist ? "" : "disabled"}>📡 Uplink (3⚡)</button>` : ""}
+        ${rts.cryo ? `<button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'cryo'})" ${canCryo ? "" : "disabled"}>❄️ Cryo (6⚡)</button>` : ""}
         ${rts.shuttle ? `<button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'shuttle'})" ${canShuttle ? "" : "disabled"}>🛸 Shuttle (4⚡)</button>` : ""}
+        ${rts.cure ? `<button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'cure'})" ${canCure ? "" : "disabled"}>🧬 Cure (4⚡)</button>` : ""}
         <button class="btn small danger" onclick="sendAction({type:'attemptEscape',route:'sacrifice'})" ${canSac ? "" : "disabled"}>💥 Sacrifice (4⚡)</button>
       </div>`;
   }
   if (me.agenda) {
-    const agStatus = G.agendaClaimedBy ? `Claimed by ${G.agendaClaimedBy}` : `${me.agenda.progress}/${me.agenda.target} (+2⚡ & Draw 1)`;
-    escDiv.innerHTML += `<div style="margin-top:8px;padding-top:6px;border-top:1px solid #334155;font-size:0.74rem;color:#fbbf24;">🎯 <strong>Secret Agenda (${me.agenda.name}):</strong> ${fmtThreat(me.agenda.desc)} <em>[${agStatus}]</em></div>`;
+    if (me.agendaPendingChoice) {
+      escDiv.innerHTML += `<div style="margin-top:8px;padding:6px;border:1px solid #fbbf24;border-radius:6px;background:#1e1b18;font-size:0.74rem;color:#fbbf24;">
+        🎯 <strong>Agenda Complete! Choose Reward:</strong><br>
+        <div style="display:flex;gap:4px;margin-top:4px;">
+          <button class="btn small primary" onclick="sendAction({type:'agendaReward',choice:'burst'})" ${isMyTurn ? "" : "disabled"}>+2⚡ &amp; Draw 1</button>
+          <button class="btn small accent" onclick="sendAction({type:'agendaReward',choice:'perm'})" ${isMyTurn ? "" : "disabled"}>+1 Move/Turn</button>
+        </div>
+      </div>`;
+    } else {
+      const agStatus = me.agendaDone ? (me.permMoveBonus ? "Done (+1 Move/Turn)" : "Done (+2⚡ & Draw 1)") : `${me.agenda.progress}/${me.agenda.target}`;
+      escDiv.innerHTML += `<div style="margin-top:8px;padding-top:6px;border-top:1px solid #334155;font-size:0.74rem;color:#fbbf24;">🎯 <strong>Secret Agenda (${me.agenda.name}):</strong> ${fmtThreat(me.agenda.desc)} <em>[${agStatus}]</em></div>`;
+    }
   }
 
   document.getElementById("threat-deck-count").textContent = `Threat: ${G.threatDeck.length}`;
@@ -1281,6 +1390,9 @@ function renderGame() {
   stasisBtn.disabled = !isMyTurn || G.stasisUsed || G.turnPool.energy < 3;
   stasisBtn.textContent = G.stasisUsed ? "🛑 Stasis (Used)" : "🛑 Stasis (3⚡+💀)";
   document.getElementById("btn-end-turn").disabled = !isMyTurn;
+
+  document.getElementById("draw-pile-count").textContent = me.deck.length;
+  document.getElementById("discard-pile-count").textContent = me.discard.length;
 
   const handEl = document.getElementById("hand-cards");
   handEl.innerHTML = "";
@@ -1308,16 +1420,41 @@ function renderGame() {
     grid.classList.add("board-shake");
   }
 
-  // Board / Enemy Turn Toast Pop-Up
-  if (G.lastBoardEvent && G.lastBoardEvent.id !== window._lastSeenEventId) {
-    window._lastSeenEventId = G.lastBoardEvent.id;
-    if (G.lastBoardEvent.isAct2) playSfx("act2");
+  // Step-by-step Board Event Pop-Up Queue (stays until dismissed!)
+  if (!window._seenEventIds) window._seenEventIds = new Set();
+  if (!window._eventQueue) window._eventQueue = [];
+  if (G.boardEvents && G.boardEvents.length) {
+    for (const ev of G.boardEvents) {
+      if (!window._seenEventIds.has(ev.id)) {
+        window._seenEventIds.add(ev.id);
+        window._eventQueue.push(ev);
+      }
+    }
+  }
+  const showNextEvent = () => {
     const toast = document.getElementById("threat-toast");
-    toast.className = "threat-toast" + (G.lastBoardEvent.isAct2 ? " act2" : "");
-    toast.innerHTML = `<h4>${G.lastBoardEvent.title}</h4><p>${G.lastBoardEvent.detail}</p>`;
-    toast.onclick = () => toast.classList.add("hidden");
-    clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => toast.classList.add("hidden"), 4200);
+    if (!window._eventQueue.length) {
+      toast.classList.add("hidden");
+      return;
+    }
+    const ev = window._eventQueue[0];
+    if (ev.isAct2) playSfx("act2");
+    toast.className = "threat-toast" + (ev.isAct2 ? " act2" : "");
+    toast.innerHTML = `
+      <h4>${ev.title}</h4>
+      <p>${ev.detail}</p>
+      <div class="toast-footer">
+        <span>${window._eventQueue.length > 1 ? `${window._eventQueue.length - 1} more alert(s)` : "Board Action"}</span>
+        <button id="btn-toast-next" class="btn small primary">${window._eventQueue.length > 1 ? "Next →" : "OK"}</button>
+      </div>
+    `;
+    toast.querySelector("#btn-toast-next").onclick = () => {
+      window._eventQueue.shift();
+      showNextEvent();
+    };
+  };
+  if (window._eventQueue.length > 0 && document.getElementById("threat-toast").classList.contains("hidden")) {
+    showNextEvent();
   }
 
   // Start-of-Game Mission Briefing Pop-Up
@@ -1329,7 +1466,7 @@ function renderGame() {
     document.getElementById("modal-body").innerHTML = `
       <p style="margin-bottom:10px;">${fac.intro}</p>
       <p style="margin-bottom:10px;"><strong>Starting Position:</strong> All crew members begin in the <strong>Bridge</strong>.</p>
-      <p><strong>Objective:</strong> Work together to build your decks and keep Station Collapse below <strong>${G.act2Trigger} / ${G.maxCollapse}</strong>. When Collapse hits <strong>${G.act2Trigger}</strong>, <strong>Protocol Fracture</strong> triggers Act 2—opening <strong>${Object.keys(G.routes).length} unique Escape Routes</strong> (or a <strong>Reactor Sacrifice</strong>)!</p>
+      <p><strong>Objective:</strong> Work together to build your decks and keep Station Collapse below <strong>${G.act2Trigger} / ${G.maxCollapse}</strong>. When Collapse hits <strong>${G.act2Trigger}</strong>, <strong>Protocol Fracture</strong> triggers Act 2—opening <strong>random Escape Routes</strong> (or a <strong>Team Co-op Stabilize Victory</strong>)!</p>
     `;
     document.getElementById("modal-overlay").classList.remove("hidden");
   }
@@ -1496,7 +1633,8 @@ document.getElementById("btn-restart").onclick = () => {
     const chosenFaction = document.getElementById("restart-faction-select").value;
     const chosenLevel = parseInt(document.getElementById("restart-level-select").value, 10);
     const playersInfo = G.players.map(p => ({ peerId: p.peerId, name: p.name, role: p.role }));
-    window._lastSeenEventId = 0;
+    window._seenEventIds = new Set();
+    window._eventQueue = [];
     G = createInitialGameState(playersInfo, chosenFaction, chosenLevel);
     document.getElementById("modal-overlay").classList.add("hidden");
     broadcastState();
