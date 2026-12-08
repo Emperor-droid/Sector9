@@ -1285,7 +1285,8 @@ function renderGame() {
       rm.shields > 0 ? `<span class="room-token-badge shield" title="Shields">${SVG_ICONS.shield}${rm.shields}</span>` : "",
       rm.egg ? `<span class="room-token-badge egg" title="Alien Egg">${SVG_ICONS.egg}</span>` : "",
       rm.locked ? `<span class="room-token-badge lock" title="Locked">${SVG_ICONS.lock}</span>` : "",
-      rm.dataToken ? `<span class="room-token-badge data" title="Data Token">${SVG_ICONS.data}</span>` : ""
+      rm.dataToken ? `<span class="room-token-badge data" title="Data Token — Needed for Comms Uplink or Lab Bio-Cure">${SVG_ICONS.data} DATA</span>` : "",
+      (G.act === 2 && me.keycards.includes(rm.id) && !me.keysFound.includes(rm.id)) ? `<span class="room-token-badge keycard" title="Your Keycard — Enter this room to collect for Hangar Pod or Airlock Shuttle">🔑 KEY</span>` : ""
     ].filter(Boolean).join("");
 
     const rRow = Math.floor(cell / 6), rCol = cell % 6;
@@ -1342,11 +1343,11 @@ function renderGame() {
 
     const sacMin = G.maxCollapse - 3, sacMax = G.maxCollapse - 1;
     let routeLines = "";
-    if (rts.pods) routeLines += `🚀 <strong>Hangar Pod:</strong> ${statusOf(rts.pods, findRm("hangar"))}<br>`;
-    if (rts.heist) routeLines += `📡 <strong>Comms Uplink:</strong> ${statusOf(rts.heist, findRm("comms"))}<br>`;
-    if (rts.cryo) routeLines += `❄️ <strong>Cryo Pod:</strong> ${statusOf(rts.cryo, findRm("cryo"))}<br>`;
-    if (rts.shuttle) routeLines += `🛸 <strong>Airlock Shuttle:</strong> ${statusOf(rts.shuttle, findRm("airlock"))}<br>`;
-    if (rts.cure) routeLines += `🧬 <strong>Lab Bio-Cure:</strong> ${statusOf(rts.cure, findRm("lab"))}<br>`;
+    if (rts.pods) routeLines += `🚀 <strong>Hangar Pod</strong> (🔑1 + 4⚡): ${statusOf(rts.pods, findRm("hangar"))}<br>`;
+    if (rts.heist) routeLines += `📡 <strong>Comms Uplink</strong> (💾2 + 3⚡): ${statusOf(rts.heist, findRm("comms"))}<br>`;
+    if (rts.cryo) routeLines += `❄️ <strong>Cryo Pod</strong> (6⚡): ${statusOf(rts.cryo, findRm("cryo"))}<br>`;
+    if (rts.shuttle) routeLines += `🛸 <strong>Airlock Shuttle</strong> (🔑1 + 4⚡): ${statusOf(rts.shuttle, findRm("airlock"))}<br>`;
+    if (rts.cure) routeLines += `🧬 <strong>Lab Bio-Cure</strong> (💾1 + 4⚡): ${statusOf(rts.cure, findRm("lab"))}<br>`;
 
     const tg = G.teamGoal;
     let tgProg = "";
@@ -1374,7 +1375,12 @@ function renderGame() {
     const canCure = rts.cure && isMyTurn && !me.escaped && myRoom.id === "lab" && !myRoom.breached && !rts.cure.claimedBy && me.dataCollected >= 1 && G.turnPool.energy >= 4;
     const canSac = isMyTurn && !me.escaped && myRoom.id === "reactor" && !myRoom.breached && myRoom.threat === 0 && G.collapse >= sacMin && G.collapse <= sacMax && G.turnPool.energy >= 4;
 
-    escDiv.innerHTML = `Your Key: ${me.keycards.map(k => (me.keysFound.includes(k) ? `✅ ${k}` : `⬜ ${k}`)).join(" ")} | Data: ${me.dataCollected}/2<br>
+    const keyNames = me.keycards.map(k => {
+      const rmObj = G.rooms.find(r => r.id === k);
+      const label = rmObj ? rmObj.name : k;
+      return me.keysFound.includes(k) ? `✅ ${label}` : `🔑 ${label}`;
+    }).join(", ");
+    escDiv.innerHTML = `<strong>Your Key:</strong> ${keyNames} | <strong>💾 Data:</strong> ${me.dataCollected}/2<br>
       <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
         ${rts.pods ? `<button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'pods'})" ${canPods ? "" : "disabled"}>🚀 Pod (4⚡)</button>` : ""}
         ${rts.heist ? `<button class="btn small accent" onclick="sendAction({type:'attemptEscape',route:'heist'})" ${canHeist ? "" : "disabled"}>📡 Uplink (3⚡)</button>` : ""}
