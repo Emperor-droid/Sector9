@@ -592,6 +592,14 @@ input, select {
   letter-spacing: 0.5px;
   text-transform: uppercase;
 }
+.exhaust-tag {
+  display: inline-block;
+  font-size: 0.58rem;
+  font-weight: 900;
+  color: #fbbf24;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
 
 /* MODAL */
 .modal-overlay {

@@ -79,7 +79,11 @@ const MARKET_CARDS = [
   ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", cost: 5, isClear: true, desc: "-1 Collapse, Clear 1", art: "assets/card_nano.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Scrapper", cost: 3, desc: "Draw 1, Trash 1 Starter", art: "assets/card_bm_laser.jpg", effects: { draw: 1, trashStarter: 1 } })),
+  // One-Shot Exhaust Super Cards
+  { name: "Orbital Drop", exhaust: true, cost: 4, desc: "+3 Shields here (Exhausts!)", art: "assets/card_3.jpg", effects: { shield: 3 } },
+  { name: "Hyper-Drive", exhaust: true, cost: 4, desc: "Move 5, +1 Swap (Exhausts!)", art: "assets/card_1.jpg", effects: { move: 5, swap: 1 } },
   // Black Market (High power + Risk!)
+  { name: "Smuggler's Rig", blackMarket: true, cost: 2, desc: "+2 Energy, next buy → TOP of draw pile — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 2, topDeckNextBuy: 1, selfThreat: 1 } },
   { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
   { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_bm_laser.jpg", effects: { clear: 3, neighborThreat: 1 } },
   { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_bm_jump.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
@@ -253,6 +257,8 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     threatDeck,
     threatDiscard: [],
     boardEvents: [],
+    hotDeckCount: 0,
+    hotDeckNames: [],
     lastMovedRooms: [],
     eventSeq: 0,
     overloadSeq: 0,
@@ -478,6 +484,10 @@ function drawOneThreat(state) {
   if (state.threatDeck.length === 0) return;
   const card = state.threatDeck.shift();
   state.threatDiscard.push(card);
+  if (state.hotDeckCount > 0) {
+    state.hotDeckCount -= 1;
+    state.hotDeckNames.shift();
+  }
 
   if (card.type === "room") {
     const idx = state.rooms.findIndex(r => r.id === card.roomId);
@@ -541,7 +551,9 @@ function drawOneThreat(state) {
     state.threatDiscard = state.threatDiscard.filter(c => c.type === "surge");
     const hotTop = shuffle(seen);
     state.threatDeck = [...hotTop, ...state.threatDeck];
-    const hotNames = hotTop.map(c => c.name).join(", ") || "None";
+    state.hotDeckCount = hotTop.length;
+    state.hotDeckNames = hotTop.map(c => c.name);
+    const hotNames = state.hotDeckNames.join(", ") || "None";
     addLog(state, `⚠️ INTENSIFY: Reshuffled [${hotNames}] back onto TOP of Threat Deck!`, "act2");
     const stalkerNote = moveStalker(state);
     const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
@@ -733,8 +745,8 @@ function advanceTurn(state) {
   if (state.faction === "solar") {
     const rm = state.rooms[nextP.roomIdx];
     if (rm.threat >= 2 && rm.shields === 0 && nextP.hand.length > 0) {
-      nextP.discard.push(nextP.hand.pop());
-      addLog(state, `Solar Flare! ${nextP.name} took Radiation in ${rm.name} and discarded 1 card!`, "threat");
+      nextP.pendingDiscard = (nextP.pendingDiscard || 0) + 1;
+      addLog(state, `Solar Flare! ${nextP.name} took Radiation in ${rm.name} — choose 1 card to discard!`, "threat");
     }
   }
   addLog(state, `--- ${nextP.name}'s Turn ---`);
@@ -765,15 +777,27 @@ function applyAction(state, seatIdx, action) {
     return true;
   }
 
+  if (action.type === "forcedDiscard") {
+    if (!p.pendingDiscard || p.pendingDiscard <= 0 || !p.hand[action.cardIdx]) return false;
+    p.pendingDiscard -= 1;
+    const disc = p.hand.splice(action.cardIdx, 1)[0];
+    p.discard.push(disc);
+    addLog(state, `${p.name} discarded ${disc.name}.`);
+    return true;
+  }
+
   if (action.type === "playCard") {
+    if (p.pendingDiscard > 0) return false;
     const card = p.hand.splice(action.handIdx, 1)[0];
     if (!card) return false;
-    p.discard.push(card);
+    if (!card.exhaust) p.discard.push(card);
+    else addLog(state, `⚡ ${card.name} was Exhausted (removed from game)!`);
     if (card.effects.energy) pool.energy += card.effects.energy;
     if (card.effects.move) pool.move += card.effects.move;
     if (card.effects.clear) pool.clear += card.effects.clear;
     if (card.effects.shield) pool.shield += card.effects.shield;
     if (card.effects.swap) pool.swap += card.effects.swap;
+    if (card.effects.topDeckNextBuy) pool.topDeckNextBuy = true;
     if (card.effects.draw) drawCardsForPlayer(p, card.effects.draw);
     if (card.effects.selfThreat) {
       addThreatToRoom(state, p.roomIdx, new Set());
@@ -804,10 +828,16 @@ function applyAction(state, seatIdx, action) {
     const cost = Math.max(1, card.cost - (inArmory ? 1 : 0) - qmDisc);
     if (pool.energy < cost) return false;
     pool.energy -= cost;
-    p.discard.push(card);
+    if (pool.topDeckNextBuy) {
+      pool.topDeckNextBuy = false;
+      p.deck.unshift(card);
+      addLog(state, `${p.name} bought ${card.name} (${cost}⚡) → placed on TOP of draw pile!`);
+    } else {
+      p.discard.push(card);
+      addLog(state, `${p.name} bought ${card.name} (${cost}⚡).`);
+    }
     state.market.splice(action.marketIdx, 1);
     if (state.marketDeck.length > 0) state.market.push(state.marketDeck.shift());
-    addLog(state, `${p.name} bought ${card.name} (${cost}⚡).`);
     if (card.blackMarket) trackAgenda(state, p, "contraband");
     return true;
   }
@@ -852,8 +882,8 @@ function applyAction(state, seatIdx, action) {
       else pool.move -= moveCost;
 
       if (state.faction === "hive" && myRoom.threat >= 2 && targetRoom.threat >= 2 && p.hand.length > 0) {
-        p.discard.push(p.hand.pop());
-        addLog(state, `Hive Mind forced ${p.name} to discard 1 card!`, "threat");
+        p.pendingDiscard = (p.pendingDiscard || 0) + 1;
+        addLog(state, `Hive Mind! ${p.name} must choose 1 card to discard!`, "threat");
       }
       p.roomIdx = targetIdx;
       addLog(state, `${p.name} moved to ${targetRoom.name}.`);
@@ -1264,7 +1294,7 @@ function renderGame() {
     el.className = "market-item" + (c.blackMarket ? " black-market" : "");
     el.innerHTML = `
       <img src="${c.art}" alt="${c.name}" />
-      <div>${c.blackMarket ? `<span class="bm-tag">Black Market</span>` : ""}<h4>${c.name}</h4><p>${fmtThreat(c.desc)}</p></div>
+      <div>${c.blackMarket ? `<span class="bm-tag">Black Market</span>` : (c.exhaust ? `<span class="exhaust-tag">One-Shot Exhaust</span>` : "")}<h4>${c.name}</h4><p>${fmtThreat(c.desc)}</p></div>
       <button class="btn small primary" ${(!isMyTurn || G.turnPool.energy < cost) ? "disabled" : ""}>${cost}⚡</button>
     `;
     el.querySelector("button").onclick = () => sendAction({ type: "buyCard", marketIdx: idx });
@@ -1463,6 +1493,9 @@ function renderGame() {
   }
 
   document.getElementById("threat-deck-count").textContent = `Threat: ${G.threatDeck.length}`;
+  if (G.hotDeckCount > 0 && G.hotDeckNames?.length) {
+    escDiv.innerHTML += `<div style="margin-top:6px;font-size:0.72rem;color:#fb7185;">🔥 <strong>Hot Top Deck (${G.hotDeckCount}):</strong> ${G.hotDeckNames.slice(0, 6).join(", ")}</div>`;
+  }
   const logEl = document.getElementById("game-log");
   logEl.innerHTML = G.log.map(l => `<div class="log-entry ${l.cls}">${l.text}</div>`).join("");
 
@@ -1496,7 +1529,7 @@ function renderGame() {
     cardEl.innerHTML = `
       <img src="${c.art}" alt="${c.name}" />
       <div class="hand-card-body">
-        ${c.blackMarket ? `<span class="bm-tag">Black Market</span>` : ""}
+        ${c.blackMarket ? `<span class="bm-tag">Black Market</span>` : (c.exhaust ? `<span class="exhaust-tag">One-Shot Exhaust</span>` : "")}
         <h4>${c.name}</h4>
         <p>${fmtThreat(c.desc)}</p>
       </div>
@@ -1561,6 +1594,13 @@ function renderGame() {
   };
   if (window._eventQueue.length > 0 && document.getElementById("threat-toast").classList.contains("hidden")) {
     showNextEvent();
+  }
+
+  // Forced Discard Picker (Solar Flare / Hive Mind)
+  if (isMyTurn && me.pendingDiscard > 0 && me.hand.length > 0 && document.getElementById("modal-overlay").classList.contains("hidden")) {
+    openCardPicker(`Enemy Effect — Choose 1 Card to Discard (${me.pendingDiscard} left)`, () => true, (cIdx) => {
+      sendAction({ type: "forcedDiscard", cardIdx: cIdx });
+    });
   }
 
   // Start-of-Game Mission Briefing Pop-Up
