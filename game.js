@@ -564,7 +564,14 @@ function triggerFracture(state) {
   state.routes = {};
   for (const r of chosen) state.routes[r.key] = { name: r.name, claimedBy: null };
 
-  addLog(state, `PROTOCOL FRACTURE! ${needCount} Escape Routes opened: ${chosen.map(c => c.name).join(", ")} (or Stabilize ALL rooms to 0)!`, "act2");
+  const teamGoals = [
+    { id: "contain", name: "Total Containment", desc: "Clear ALL active rooms to 0 Threat & 0 Eggs." },
+    { id: "shields", name: "Shield Grid", desc: "Have 5+ rooms Shielded at once & Reactor Core at 0 Threat." },
+    { id: "sweep", name: "Station Sweep", desc: "Reduce total Threat across the whole station to ≤ 3 (with 0 Eggs/Locks)." }
+  ];
+  state.teamGoal = teamGoals[Math.floor(Math.random() * teamGoals.length)];
+
+  addLog(state, `PROTOCOL FRACTURE! Routes: ${chosen.map(c => c.name).join(", ")} | Team Goal: ${state.teamGoal.name}!`, "act2");
 
   // Setup keycards (1 per player) + 3 Data Tokens
   const nonBridge = state.rooms.filter(r => r.id !== "bridge" && r.id !== "hangar" && r.id !== "airlock").map(r => r.id);
@@ -598,11 +605,22 @@ function checkWinLoss(state) {
     triggerFracture(state);
     setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, `Act 2: ${Object.values(state.routes).map(r => r.name).join(", ")} are open — or Stabilize all rooms to 0!`, true);
   }
-  if (state.act === 2) {
-    const allClear = state.rooms.every(r => (r.breached || (r.threat === 0 && !r.egg)));
-    if (allClear && !state.winner) {
-      state.winner = "STATION STABILIZED! (Full Team Co-op Victory!)";
-      addLog(state, "ALL THREATS CONTAINED! The crew saved Sector Nine together!", "act2");
+  if (state.act === 2 && state.teamGoal && !state.winner) {
+    let teamWon = false;
+    if (state.teamGoal.id === "contain") {
+      teamWon = state.rooms.every(r => r.breached || (r.threat === 0 && !r.egg));
+    } else if (state.teamGoal.id === "shields") {
+      const reactor = state.rooms.find(r => r.id === "reactor");
+      const shieldedCount = state.rooms.filter(r => !r.breached && r.shields > 0).length;
+      teamWon = shieldedCount >= 5 && reactor && reactor.threat === 0;
+    } else if (state.teamGoal.id === "sweep") {
+      const totalThreat = state.rooms.reduce((s, r) => s + (r.breached ? 0 : r.threat), 0);
+      const anyEggLock = state.rooms.some(r => !r.breached && (r.egg || r.locked));
+      teamWon = totalThreat <= 3 && !anyEggLock;
+    }
+    if (teamWon) {
+      state.winner = `TEAM VICTORY: ${state.teamGoal.name.toUpperCase()}!`;
+      addLog(state, `TEAM VICTORY (${state.teamGoal.name})! The crew saved Sector Nine together!`, "act2");
       return;
     }
   }
@@ -1330,10 +1348,23 @@ function renderGame() {
     if (rts.shuttle) routeLines += `🛸 <strong>Airlock Shuttle:</strong> ${statusOf(rts.shuttle, findRm("airlock"))}<br>`;
     if (rts.cure) routeLines += `🧬 <strong>Lab Bio-Cure:</strong> ${statusOf(rts.cure, findRm("lab"))}<br>`;
 
-    const activeRoomsLeft = G.rooms.filter(r => !r.breached && (r.threat > 0 || r.egg)).length;
+    const tg = G.teamGoal;
+    let tgProg = "";
+    if (tg) {
+      if (tg.id === "contain") {
+        const left = G.rooms.filter(r => !r.breached && (r.threat > 0 || r.egg)).length;
+        tgProg = `${left} rooms left`;
+      } else if (tg.id === "shields") {
+        const sc = G.rooms.filter(r => !r.breached && r.shields > 0).length;
+        tgProg = `${sc}/5 Shielded`;
+      } else if (tg.id === "sweep") {
+        const tot = G.rooms.reduce((s, r) => s + (r.breached ? 0 : r.threat), 0);
+        tgProg = `${tot} total ${tTerm()}`;
+      }
+    }
     sDesc.innerHTML = `<strong>Escape Routes (1 slot each):</strong><br>${routeLines}
       💥 <strong>Sacrifice (Collapse ${sacMin}–${sacMax}):</strong> 0-${tTerm()} Reactor + 4⚡<br>
-      🛡️ <strong>Team Win:</strong> Clear all rooms to 0 (${activeRoomsLeft} left)`;
+      🛡️ <strong>Team Win (${tg ? tg.name : "Stabilize"}):</strong> ${tg ? fmtThreat(tg.desc) : ""} <em>(${tgProg})</em>`;
 
     const myRoom = G.rooms[me.roomIdx];
     const canPods = rts.pods && isMyTurn && !me.escaped && myRoom.id === "hangar" && !myRoom.breached && !rts.pods.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
