@@ -765,7 +765,6 @@ function applyAction(state, seatIdx, action) {
     const targetCell = action.cellIdx;
     if (state.rooms.some(r => r.cellIdx === targetCell)) return false;
     const oldCell = state.rooms[p.roomIdx].cellIdx;
-    if (!areCellsAdjacent(oldCell, targetCell)) return false;
     state.rooms[p.roomIdx].cellIdx = targetCell;
     if (!isStationConnected(state.rooms)) {
       state.rooms[p.roomIdx].cellIdx = oldCell;
@@ -1312,7 +1311,7 @@ function renderGame() {
     if (!cellToRoom.has(cell)) {
       const empty = document.createElement("div");
       let canShiftHere = false;
-      if (isMyTurn && G.turnPool.swap > 0 && areCellsAdjacent(G.rooms[me.roomIdx].cellIdx, cell)) {
+      if (isMyTurn && G.turnPool.swap > 0 && G.rooms.some((r, rIdx) => rIdx !== me.roomIdx && areCellsAdjacent(r.cellIdx, cell))) {
         const oldC = G.rooms[me.roomIdx].cellIdx;
         G.rooms[me.roomIdx].cellIdx = cell;
         canShiftHere = isStationConnected(G.rooms);
