@@ -95,7 +95,7 @@ const FACTIONS = {
   solar: { name: "★★☆☆☆ Solar Flare", threatTerm: "Radiation", rule: "Starting your turn in an unshielded 2+ Radiation room discards 1 card.", intro: "A massive <strong>Solar Flare</strong> is bombarding the station with lethal Radiation! Use Shields and avoid starting turns in unshielded 2+ Radiation rooms.", defeat: "The <strong>Solar Flare</strong> fried Sector Nine's hull! Radiation overwhelmed the station before the crew could escape." },
   aegis: { name: "★★★☆☆ A.E.G.I.S. AI", threatTerm: "System Breach", rule: "Starts with 1 Locked room. Breach hitting a 2-Breach room Locks it (+1 Move to enter; 1 Clear unlocks).", intro: "The station's AI, <strong>A.E.G.I.S.</strong>, has gone rogue! It is locking down corridors and triggering System Breaches across the decks.", defeat: "<strong>A.E.G.I.S. AI</strong> locked down and destroyed Sector Nine before the crew could escape!" },
   alien: { name: "★★★★☆ Alien Swarm", threatTerm: "Infestation", rule: "Starts with 1 Egg. Overloads leave an Egg. Infestation hitting an Egg room Hatches (+1 Infestation to a neighbor)! Egg rooms Overload at 2.", intro: "A <strong>Xenomorph Alien Swarm</strong> has breached the hull! An Egg has already been spotted—keep Infestation away from Egg rooms before they hatch!", defeat: "The <strong>Alien Swarm</strong> overran Sector Nine! The station collapsed under the Infestation before the crew could escape." },
-  stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "A hunting Boss stalks 1 room toward the nearest player each Threat draw (adds +1 Predation if it catches you!). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew through the station! It stalks toward the nearest crew member every Threat draw—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" }
+  stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "Acts as a 4th player once per round: stalks 2 rooms toward the nearest player and deals +1 Collapse if it catches you (max 1/round). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew! It takes its own turn at the end of every round, stalking 2 rooms toward the nearest player—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" }
 };
 
 const AGENDAS = [
@@ -218,6 +218,7 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
       agendaDone: false,
       agendaPendingChoice: false,
       permMoveBonus: 0,
+      permCycle: 0,
       visitedRooms: [bridgeIdx]
     };
   });
@@ -259,6 +260,8 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     boardEvents: [],
     hotDeckCount: 0,
     hotDeckNames: [],
+    blastDoors: [],
+    brownoutIds: [],
     lastMovedRooms: [],
     eventSeq: 0,
     overloadSeq: 0,
@@ -293,8 +296,9 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     }
   }
 
-  // Calm initial 3 threats (3 distinct non-Bridge rooms, 1 Threat each, no Stalker movement)
-  const setupRooms = shuffle(nonBridge).slice(0, 3);
+  // Calm initial threats scaled by player count (4 for 1-2P, 5 for 3P, 6 for 4P)
+  const initCount = pCount <= 2 ? 4 : (pCount === 4 ? 6 : 5);
+  const setupRooms = shuffle(nonBridge).slice(0, initCount);
   for (const sr of setupRooms) {
     sr.threat = 1;
     addLog(state, `Initial ${tTerm(state)} detected in ${sr.name}.`, "threat");
@@ -363,61 +367,96 @@ function getOverloadLimit(state, roomIdx) {
   return Math.max(2, limit);
 }
 
-function moveStalker(state) {
-  if (state.faction !== "stalker" || state.bossRoomIdx === null) return "";
+function doorKey(c1, c2) {
+  return c1 < c2 ? `${c1}-${c2}` : `${c2}-${c1}`;
+}
+
+function hasBlastDoor(state, c1, c2) {
+  return (state.blastDoors || []).includes(doorKey(c1, c2));
+}
+
+function syncStationEffects(state) {
+  const reactor = state.rooms.find(r => r.id === "reactor");
+  const reactorHot = reactor && (reactor.breached || reactor.threat >= 2);
+  if (reactorHot) {
+    if (!state.brownoutIds || state.brownoutIds.length === 0) {
+      const actionRooms = shuffle(state.rooms.filter(r => r.action && !r.breached && r.id !== "reactor")).slice(0, 3);
+      state.brownoutIds = actionRooms.map(r => r.id);
+      if (state.brownoutIds.length > 0) {
+        addLog(state, `⚡ REACTOR BROWNOUT: ${actionRooms.map(r => r.name).join(", ")} powers offline until Reactor < 2!`, "threat");
+      }
+    }
+  } else if (state.brownoutIds && state.brownoutIds.length > 0) {
+    state.brownoutIds = [];
+    addLog(state, "⚡ Reactor stabilized — station power restored!");
+  }
+}
+
+function runStalkerTurn(state) {
+  if (state.faction !== "stalker" || state.bossRoomIdx === null) return;
   const activePlayers = state.players.filter(p => !p.escaped);
-  if (activePlayers.length === 0) return "";
-  const targetSet = new Set(activePlayers.map(p => p.roomIdx));
-  if (targetSet.has(state.bossRoomIdx)) {
-    const bName = state.rooms[state.bossRoomIdx].name;
-    addLog(state, `👾 The Stalker struck ${bName} (+1 Predation)!`, "threat");
-    addThreatToRoom(state, state.bossRoomIdx, new Set());
-    return ` 👾 The Stalker struck ${bName}!`;
-  }
-  // BFS from bossRoomIdx to find first step toward nearest player
-  const visited = new Set([state.bossRoomIdx]);
-  const queue = getNeighbors(state.bossRoomIdx).map(n => ({ room: n, firstStep: n }));
-  queue.forEach(q => visited.add(q.room));
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    if (targetSet.has(cur.room)) {
-      state.bossRoomIdx = cur.firstStep;
-      const bName = state.rooms[state.bossRoomIdx].name;
-      if (targetSet.has(state.bossRoomIdx)) {
-        addLog(state, `👾 The Stalker caught a player in ${bName} (+1 Predation)!`, "threat");
-        if (state.advLevel >= 3) {
-          const rm = state.rooms[state.bossRoomIdx];
-          if (rm.shields > 0) rm.shields -= 1;
-          for (const pl of activePlayers.filter(x => x.roomIdx === state.bossRoomIdx)) {
-            if (pl.hand.length > 0) pl.discard.push(pl.hand.pop());
-          }
-          addLog(state, `Apex Ambush! ${bName} lost 1 Shield & caught crew discarded 1 card!`, "threat");
+  if (activePlayers.length === 0) return;
+
+  let hitThisRound = false;
+  for (let step = 0; step < 2; step++) {
+    const targetSet = new Set(activePlayers.map(p => p.roomIdx));
+    if (targetSet.has(state.bossRoomIdx)) {
+      if (!hitThisRound) {
+        hitThisRound = true;
+        const bName = state.rooms[state.bossRoomIdx].name;
+        const dmg = state.round >= 7 ? 2 : 1;
+        state.collapse = Math.min(state.maxCollapse, state.collapse + dmg);
+        addLog(state, `👾 THE STALKER struck crew in ${bName}! (+${dmg} Collapse!)`, "threat");
+        setBoardEvent(state, "STALKER TURN!", `The Stalker caught crew in ${bName} (+${dmg} Collapse)!`, true);
+      }
+      break;
+    }
+    const visited = new Set([state.bossRoomIdx]);
+    const queue = getNeighbors(state.bossRoomIdx).map(n => ({ room: n, firstStep: n }));
+    queue.forEach(q => visited.add(q.room));
+    let moved = false;
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (targetSet.has(cur.room)) {
+        state.bossRoomIdx = cur.firstStep;
+        moved = true;
+        break;
+      }
+      for (const nxt of getNeighbors(cur.room)) {
+        if (!visited.has(nxt)) {
+          visited.add(nxt);
+          queue.push({ room: nxt, firstStep: cur.firstStep });
         }
-        addThreatToRoom(state, state.bossRoomIdx, new Set());
-        return ` 👾 Stalker caught someone in ${bName}!`;
       }
-      addLog(state, `👾 The Stalker stalked into ${bName}.`, "threat");
-      return ` 👾 Stalker moved to ${bName}.`;
     }
-    for (const nxt of getNeighbors(cur.room)) {
-      if (!visited.has(nxt)) {
-        visited.add(nxt);
-        queue.push({ room: nxt, firstStep: cur.firstStep });
-      }
+    if (!moved) break;
+    const bName = state.rooms[state.bossRoomIdx].name;
+    if (targetSet.has(state.bossRoomIdx) && !hitThisRound) {
+      hitThisRound = true;
+      const dmg = state.round >= 7 ? 2 : 1;
+      state.collapse = Math.min(state.maxCollapse, state.collapse + dmg);
+      addLog(state, `👾 THE STALKER hunted into ${bName} & struck! (+${dmg} Collapse!)`, "threat");
+      setBoardEvent(state, "STALKER TURN!", `The Stalker hunted into ${bName} and struck (+${dmg} Collapse)!`, true);
+      break;
     }
   }
-  return "";
+  if (!hitThisRound) {
+    const bName = state.rooms[state.bossRoomIdx].name;
+    addLog(state, `👾 The Stalker prowled to ${bName}.`, "threat");
+    setBoardEvent(state, "STALKER TURN", `The Stalker moved 2 steps and is now in ${bName}.`, false);
+  }
 }
 
 function getThreatDrawCount(state) {
-  if (state.act !== 2) return 1;
   if (state.players.length === 1) return 1;
   return state.turnIndex === state.players.length - 1 ? 2 : 1;
 }
 
 function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
+  if (overloadedSet.has(roomIdx)) return;
   const room = state.rooms[roomIdx];
   if (room.breached) {
+    overloadedSet.add(roomIdx);
     state.collapse = Math.min(state.maxCollapse, state.collapse + 1);
     addLog(state, `${room.name} is BREACHED! Threat spills straight to +1 Collapse!`, "threat");
     chainLog.push(`${room.name} (Breached) → +1 Collapse`);
@@ -433,26 +472,35 @@ function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
     room.locked = true;
     addLog(state, `A.E.G.I.S. locked ${room.name}!`, "threat");
   }
-  if (overloadedSet.has(roomIdx)) return;
 
   room.threat += 1;
   const limit = getOverloadLimit(state, roomIdx);
   if (room.threat >= limit) {
-    room.threat = limit;
     overloadedSet.add(roomIdx);
     state.overloadSeq = (state.overloadSeq || 0) + 1;
     const colInc = room.id === "reactor" ? 2 : 1;
     state.collapse = Math.min(state.maxCollapse, state.collapse + colInc);
     if (room.overloadedOnce) {
+      room.threat = limit;
       room.breached = true;
       addLog(state, `${room.name} BREACHED! Permanently offline & unfixable! (+${colInc} Collapse)`, "threat");
       chainLog.push(`${room.name} BREACHED (+${colInc} Collapse)`);
     } else {
       room.overloadedOnce = true;
-      addLog(state, `OVERLOAD in ${room.name}! (+${colInc} Collapse)`, "threat");
+      room.threat = Math.max(0, limit - 2);
+      addLog(state, `OVERLOAD in ${room.name}! Pressure vented to ${room.threat}. (+${colInc} Collapse)`, "threat");
       chainLog.push(`${room.name} OVERLOADED (+${colInc} Collapse)`);
     }
     if (state.faction === "alien" && !room.breached) room.egg = true;
+    const nbrs = getNeighbors(roomIdx);
+    if (nbrs.length > 0) {
+      const doorNbr = nbrs[Math.floor(Math.random() * nbrs.length)];
+      const dk = doorKey(room.cellIdx, state.rooms[doorNbr].cellIdx);
+      if (!state.blastDoors.includes(dk)) {
+        state.blastDoors.push(dk);
+        addLog(state, `🚧 BLAST DOOR slammed shut between ${room.name} & ${state.rooms[doorNbr].name}!`, "threat");
+      }
+    }
     if (state.advLevel >= 3 && state.faction === "hive") {
       for (const pl of state.players) {
         if (!pl.escaped && pl.hand.length > 0 && getNeighbors(roomIdx).includes(pl.roomIdx)) {
@@ -508,10 +556,9 @@ function drawOneThreat(state) {
         addThreatToRoom(state, hatchTarget, new Set(), chain);
       }
       addThreatToRoom(state, idx, new Set(), chain);
-      const stalkerNote = moveStalker(state);
       const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
       const tName = FACTIONS[state.faction].threatTerm;
-      setBoardEvent(state, `Card Drawn: ${card.name}`, `+1 ${tName} added to ${card.name}.${extra}${chainStr}${stalkerNote}`, false);
+      setBoardEvent(state, `Card Drawn: ${card.name}`, `+1 ${tName} added to ${card.name}.${extra}${chainStr}`, false);
     }
   } else if (card.type === "drift") {
     const active = state.rooms.filter(r => !r.breached).sort((a, b) => a.threat - b.threat);
@@ -520,12 +567,10 @@ function drawOneThreat(state) {
       const chain = [];
       addLog(state, `LOW-PRESSURE DRIFT: +1 Threat hits lowest room (${target.name}).`, "threat");
       addThreatToRoom(state, target.gridIdx, new Set(), chain);
-      const stalkerNote = moveStalker(state);
       const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
-      setBoardEvent(state, "Card Drawn: Low-Pressure Drift", `+1 ${tTerm(state)} drifted into lowest room: ${target.name}.${chainStr}${stalkerNote}`, false);
+      setBoardEvent(state, "Card Drawn: Low-Pressure Drift", `+1 ${tTerm(state)} drifted into lowest room: ${target.name}.${chainStr}`, false);
     }
   } else if (card.type === "surge") {
-    // Pandemic-style Intensify: hit a fresh bottom room for +2, then shuffle discard pile onto TOP of Threat Deck!
     let botIdx = -1;
     for (let k = state.threatDeck.length - 1; k >= 0; k--) {
       if (state.threatDeck[k].type === "room") { botIdx = k; break; }
@@ -546,7 +591,6 @@ function drawOneThreat(state) {
       addThreatToRoom(state, target.gridIdx, new Set(), chain);
       addThreatToRoom(state, target.gridIdx, new Set(), chain);
     }
-    // Reshuffle seen discard cards (non-surge) onto top of Threat Deck
     const seen = state.threatDiscard.filter(c => c.type !== "surge");
     state.threatDiscard = state.threatDiscard.filter(c => c.type === "surge");
     const hotTop = shuffle(seen);
@@ -555,9 +599,8 @@ function drawOneThreat(state) {
     state.hotDeckNames = hotTop.map(c => c.name);
     const hotNames = state.hotDeckNames.join(", ") || "None";
     addLog(state, `⚠️ INTENSIFY: Reshuffled [${hotNames}] back onto TOP of Threat Deck!`, "act2");
-    const stalkerNote = moveStalker(state);
     const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
-    setBoardEvent(state, "Card Drawn: Cascade Surge!", `${target ? `+2 ${tTerm(state)} hit ${target.name}.` : ""}${chainStr}${stalkerNote} Hot Top Deck: [${hotNames}]`, true);
+    setBoardEvent(state, "Card Drawn: Cascade Surge!", `${target ? `+2 ${tTerm(state)} hit ${target.name}.` : ""}${chainStr} Hot Top Deck: [${hotNames}]`, true);
   } else if (card.type === "shear") {
     const edges = state.rooms.filter((_, i) => isEdgeRoom(i)).sort((a, b) => b.threat - a.threat);
     if (edges.length >= 2) {
@@ -567,10 +610,9 @@ function drawOneThreat(state) {
     const rIdx = state.rooms.findIndex(r => r.id === "reactor");
     const chain = [];
     if (rIdx !== -1) addThreatToRoom(state, rIdx, new Set(), chain);
-    const stalkerNote = moveStalker(state);
     const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
     if (edges.length >= 2) {
-      setBoardEvent(state, "Card Drawn: Hull Shear!", `Swapped ${edges[0].name} & ${edges[1].name}, +1 ${tTerm(state)} to Reactor Core.${chainStr}${stalkerNote}`, false);
+      setBoardEvent(state, "Card Drawn: Hull Shear!", `Swapped ${edges[0].name} & ${edges[1].name}, +1 ${tTerm(state)} to Reactor Core.${chainStr}`, false);
     }
   }
 }
@@ -636,6 +678,12 @@ function drawCardsForPlayer(player, count) {
 }
 
 function checkWinLoss(state) {
+  syncStationEffects(state);
+  if (state.act === 1 && state.round >= 4 && state.collapse === 0 && state.rooms.every(r => !r.breached && r.threat === 0 && !r.egg)) {
+    state.winner = "FLAWLESS CONTAINMENT! (Rare Act 1 Victory!)";
+    addLog(state, "FLAWLESS CONTAINMENT! The crew purged Sector Nine in Act 1!", "act2");
+    return;
+  }
   if (state.act === 1 && state.collapse >= state.act2Trigger && state.collapse < state.maxCollapse) {
     triggerFracture(state);
     setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, `Act 2: ${Object.values(state.routes).map(r => r.name).join(", ")} are open — or Stabilize all rooms to 0!`, true);
@@ -724,24 +772,40 @@ function advanceTurn(state) {
     tries++;
   } while (state.players[state.turnIndex].escaped && tries < state.players.length);
 
-  if (state.round > prevRound && (state.advLevel || 1) >= 2) {
-    const edges = shuffle(state.rooms.filter((_, i) => isEdgeRoom(i)));
-    if (edges.length >= 2) {
-      swapRooms(state, edges[0].gridIdx, edges[1].gridIdx);
-      addLog(state, `🌀 Zero-G Drift (Lv2): ${edges[0].name} & ${edges[1].name} swapped places!`, "act2");
-    }
-    if (state.advLevel >= 3 && state.faction === "solar") {
-      const shielded = state.rooms.filter(r => r.shields > 0);
-      if (shielded.length > 0) {
-        const pick = shielded[Math.floor(Math.random() * shielded.length)];
-        pick.shields -= 1;
-        addLog(state, `Lv3 Solar Storm! Burned 1 Shield in ${pick.name}!`, "threat");
+  if (state.round > prevRound) {
+    runStalkerTurn(state);
+    checkWinLoss(state);
+    if (state.winner) return;
+    if ((state.advLevel || 1) >= 2) {
+      const edges = shuffle(state.rooms.filter((_, i) => isEdgeRoom(i)));
+      if (edges.length >= 2) {
+        swapRooms(state, edges[0].gridIdx, edges[1].gridIdx);
+        addLog(state, `🌀 Zero-G Drift (Lv2): ${edges[0].name} & ${edges[1].name} swapped places!`, "act2");
+      }
+      if (state.advLevel >= 3 && state.faction === "solar") {
+        const shielded = state.rooms.filter(r => r.shields > 0);
+        if (shielded.length > 0) {
+          const pick = shielded[Math.floor(Math.random() * shielded.length)];
+          pick.shields -= 1;
+          addLog(state, `Lv3 Solar Storm! Burned 1 Shield in ${pick.name}!`, "threat");
+        }
       }
     }
   }
 
   const nextP = state.players[state.turnIndex];
-  state.turnPool = { energy: 0, move: (nextP.permMoveBonus || 0), clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
+  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
+  if (nextP.permMoveBonus) {
+    const cyc = nextP.permCycle || 0;
+    const labels = ["+1 Move", "+1 Clear", "+1 Shield", "+1 Energy", "+1 Card Draw"];
+    if (cyc === 0) state.turnPool.move += 1;
+    else if (cyc === 1) state.turnPool.clear += 1;
+    else if (cyc === 2) state.turnPool.shield += 1;
+    else if (cyc === 3) state.turnPool.energy += 1;
+    else if (cyc === 4) drawCardsForPlayer(nextP, 1);
+    nextP.permCycle = (cyc + 1) % 5;
+    addLog(state, `🎯 ${nextP.name}'s Rotating Agenda Perk: ${labels[cyc]}!`);
+  }
   if (state.faction === "solar") {
     const rm = state.rooms[nextP.roomIdx];
     if (rm.threat >= 2 && rm.shields === 0 && nextP.hand.length > 0) {
@@ -871,9 +935,22 @@ function applyAction(state, seatIdx, action) {
       return true;
     }
 
-    // Move to adjacent room (unless Medic is clearing from 1 room away)
+    // Move to adjacent room (unless Medic is clearing from 1 room away or Blast Door blocks)
+    const blockedByDoor = isAdj && hasBlastDoor(state, myRoom.cellIdx, targetRoom.cellIdx);
+    if (blockedByDoor && pool.clear > 0) {
+      pool.clear -= 1;
+      const dk = doorKey(myRoom.cellIdx, targetRoom.cellIdx);
+      state.blastDoors = state.blastDoors.filter(d => d !== dk);
+      trackAgenda(state, p, "responder");
+      addLog(state, `🚧 ${p.name} pried open the Blast Door between ${myRoom.name} & ${targetRoom.name}!`);
+      return true;
+    }
     const medicRemoteClear = p.role === "medic" && isAdj && pool.clear > 0 && (action.forceClear || pool.move < (targetRoom.locked ? 2 : 1));
     if (isAdj && !medicRemoteClear) {
+      if (blockedByDoor) {
+        state.lastHint = `🚧 Blast Door between ${myRoom.name} & ${targetRoom.name}! Spend 1 Clear to open it.`;
+        return true;
+      }
       const freePilot = p.role === "pilot" && pool.firstMoveFree;
       const moveCost = (targetRoom.locked ? 2 : 1);
       if (!freePilot && pool.move < moveCost) return false;
@@ -985,7 +1062,10 @@ function applyAction(state, seatIdx, action) {
 
   if (action.type === "useRoomPower") {
     const room = state.rooms[p.roomIdx];
-    if (pool.roomUsed || room.breached) return false;
+    if (pool.roomUsed || room.breached || (state.brownoutIds || []).includes(room.id)) {
+      if ((state.brownoutIds || []).includes(room.id)) state.lastHint = `⚡ ${room.name} is in Reactor Brownout! Cool Reactor Core below 2.`;
+      return (state.brownoutIds || []).includes(room.id);
+    }
     if (room.action === "medbay" && pool.energy >= 1 && room.threat > 0) {
       pool.energy -= 1; room.threat -= 1; pool.roomUsed = true; pool.clearedThisTurn += 1;
       trackAgenda(state, p, "responder");
@@ -1159,7 +1239,14 @@ function applyAction(state, seatIdx, action) {
   }
 
   if (action.type === "endTurn") {
+    if (p.pendingDiscard > 0 && p.hand.length > 0) return false;
     state.lastMovedRooms = [];
+    // Hydroponics Life Support check
+    const hydro = state.rooms.find(r => r.id === "hydroponics");
+    if (hydro && (hydro.breached || hydro.threat >= 2) && state.rooms[p.roomIdx].threat >= 1 && p.hand.length > 0) {
+      p.discard.push(p.hand.pop());
+      addLog(state, `🌿 Oxygen Low (Hydroponics >= 2)! ${p.name} lost 1 card in ${state.rooms[p.roomIdx].name}!`, "threat");
+    }
     p.discard.push(...p.hand);
     p.hand = [];
     drawCardsForPlayer(p, state.handSize || 5);
@@ -1335,6 +1422,7 @@ function renderGame() {
     else if (adjSet.has(idx) || (G.turnPool.airlockJump && isEdgeRoom(idx))) tile.classList.add("adj-room");
     if (rm.threat >= limit - 1) tile.classList.add("danger");
     if (rm.breached) tile.classList.add("breached-room");
+    if ((G.brownoutIds || []).includes(rm.id)) tile.classList.add("brownout-room");
     if ((G.lastMovedRooms || []).includes(idx)) tile.classList.add("room-moved");
 
     const pawnsHtml = G.players.filter(pl => !pl.escaped && pl.roomIdx === idx).map(pl =>
@@ -1350,6 +1438,7 @@ function renderGame() {
     const badges = [
       G.bossRoomIdx === idx ? `<span class="room-token-badge boss" title="The Stalker Boss! Spend 1 Clear to repel"><img class="pawn-avatar" src="assets/boss_stalker.jpg" alt="Boss" /> BOSS</span>` : "",
       rm.breached ? `<span class="room-token-badge breached" title="Breached: Offline & Unfixable">${SVG_ICONS.breached}</span>` : "",
+      (G.brownoutIds || []).includes(rm.id) ? `<span class="room-token-badge brownout" title="Reactor Brownout: Power Offline">⚡OUT</span>` : "",
       rm.shields > 0 ? `<span class="room-token-badge shield" title="Shields">${SVG_ICONS.shield}${rm.shields}</span>` : "",
       rm.egg ? `<span class="room-token-badge egg" title="Alien Egg">${SVG_ICONS.egg}</span>` : "",
       rm.locked ? `<span class="room-token-badge lock" title="Locked">${SVG_ICONS.lock}</span>` : "",
@@ -1359,10 +1448,10 @@ function renderGame() {
 
     const rRow = Math.floor(cell / 6), rCol = cell % 6;
     const corridors = [
-      rRow > 0 && cellToRoom.has(cell - 6) ? `<div class="corr-n"></div>` : "",
-      rRow < 3 && cellToRoom.has(cell + 6) ? `<div class="corr-s"></div>` : "",
-      rCol > 0 && cellToRoom.has(cell - 1) ? `<div class="corr-w"></div>` : "",
-      rCol < 5 && cellToRoom.has(cell + 1) ? `<div class="corr-e"></div>` : ""
+      rRow > 0 && cellToRoom.has(cell - 6) ? `<div class="corr-n${hasBlastDoor(G, cell, cell - 6) ? " corr-door" : ""}"></div>` : "",
+      rRow < 3 && cellToRoom.has(cell + 6) ? `<div class="corr-s${hasBlastDoor(G, cell, cell + 6) ? " corr-door" : ""}"></div>` : "",
+      rCol > 0 && cellToRoom.has(cell - 1) ? `<div class="corr-w${hasBlastDoor(G, cell, cell - 1) ? " corr-door" : ""}"></div>` : "",
+      rCol < 5 && cellToRoom.has(cell + 1) ? `<div class="corr-e${hasBlastDoor(G, cell, cell + 1) ? " corr-door" : ""}"></div>` : ""
     ].join("");
 
     tile.innerHTML = `
@@ -1378,7 +1467,7 @@ function renderGame() {
           <div class="room-rule">${fmtThreat(rm.rule)}</div>
           <div class="threat-row">
             <div class="threat-pips">${pipHtml}</div>
-            ${(idx === me.roomIdx && rm.action && !rm.breached && isMyTurn && !G.turnPool.roomUsed) ? `<button class="room-use-btn">Use</button>` : ""}
+            ${(idx === me.roomIdx && rm.action && !rm.breached && !(G.brownoutIds || []).includes(rm.id) && isMyTurn && !G.turnPool.roomUsed) ? `<button class="room-use-btn">Use</button>` : ""}
             ${(me.role === "medic" && adjSet.has(idx) && isMyTurn && G.turnPool.clear > 0 && ((!rm.breached && rm.threat > 0) || rm.egg || rm.locked || rm.dataToken || G.bossRoomIdx === idx)) ? `<button class="room-clear-btn">⌖ Clear</button>` : ""}
           </div>
         </div>
@@ -1482,11 +1571,11 @@ function renderGame() {
         🎯 <strong>Agenda Complete! Choose Reward:</strong><br>
         <div style="display:flex;gap:4px;margin-top:4px;">
           <button class="btn small primary" onclick="sendAction({type:'agendaReward',choice:'burst'})" ${isMyTurn ? "" : "disabled"}>+2⚡ &amp; Draw 1</button>
-          <button class="btn small accent" onclick="sendAction({type:'agendaReward',choice:'perm'})" ${isMyTurn ? "" : "disabled"}>+1 Move/Turn</button>
+          <button class="btn small accent" onclick="sendAction({type:'agendaReward',choice:'perm'})" ${isMyTurn ? "" : "disabled"}>Rotating Bonus/Turn</button>
         </div>
       </div>`;
     } else {
-      const agStatus = me.agendaDone ? (me.permMoveBonus ? "Done (+1 Move/Turn)" : "Done (+2⚡ & Draw 1)") : `${me.agenda.progress}/${me.agenda.target}`;
+      const agStatus = me.agendaDone ? (me.permMoveBonus ? "Done (Rotating Bonus)" : "Done (+2⚡ & Draw 1)") : `${me.agenda.progress}/${me.agenda.target}`;
       escDiv.innerHTML += `<div style="margin-top:8px;padding-top:6px;border-top:1px solid #334155;font-size:0.74rem;color:#fbbf24;">🎯 <strong>Secret Agenda (${me.agenda.name}):</strong> ${fmtThreat(me.agenda.desc)} <em>[${agStatus}]</em></div>`;
     }
   }

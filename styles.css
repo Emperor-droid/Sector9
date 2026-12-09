@@ -332,6 +332,9 @@ input, select {
 .corr-s { bottom: -2px; left: 50%; transform: translateX(-50%); width: 22px; height: 5px; border-radius: 4px 4px 0 0; }
 .corr-w { left: -2px; top: 50%; transform: translateY(-50%); width: 5px; height: 22px; border-radius: 0 4px 4px 0; }
 .corr-e { right: -2px; top: 50%; transform: translateY(-50%); width: 5px; height: 22px; border-radius: 4px 0 0 4px; }
+.corr-door { background: #ef4444 !important; box-shadow: 0 0 10px #ef4444 !important; }
+.room-tile.brownout-room { filter: brightness(0.62) saturate(0.6); }
+.room-token-badge.brownout { border-color: #94a3b8; color: #cbd5e1; background: rgba(15, 23, 42, 0.92); }
 
 .svg-ico {
   width: 14px;
