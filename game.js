@@ -77,7 +77,7 @@ const MARKET_CARDS = [
   ...Array(2).fill(null).map(() => ({ name: "Overclock", cost: 5, desc: "Draw 2, +1 Energy", art: "assets/card_0.jpg", effects: { draw: 2, energy: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Warp Relay", cost: 5, desc: "Move 4 rooms", art: "assets/card_1.jpg", effects: { move: 4 } })),
   ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", cost: 5, isClear: true, desc: "-1 Collapse, Clear 1", art: "assets/card_nano.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", exhaust: true, cost: 5, isClear: true, desc: "-1 Collapse, Clear 1 (Exhausts!)", art: "assets/card_nano.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Scrapper", cost: 3, desc: "Draw 1, Trash 1 Starter", art: "assets/card_bm_laser.jpg", effects: { draw: 1, trashStarter: 1 } })),
   // One-Shot Exhaust Super Cards
   { name: "Orbital Drop", exhaust: true, cost: 4, desc: "+3 Shields here (Exhausts!)", art: "assets/card_3.jpg", effects: { shield: 3 } },
@@ -87,7 +87,7 @@ const MARKET_CARDS = [
   { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
   { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_bm_laser.jpg", effects: { clear: 3, neighborThreat: 1 } },
   { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_bm_jump.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
-  { name: "Void Capacitor", blackMarket: true, cost: 5, desc: "+4 Energy — +1 Station Collapse!", art: "assets/card_bm_void.jpg", effects: { energy: 4, addCollapse: 1 } }
+  { name: "Void Capacitor", blackMarket: true, exhaust: true, cost: 5, desc: "+4 Energy — +1 Collapse (Exhausts!)", art: "assets/card_bm_void.jpg", effects: { energy: 4, addCollapse: 1 } }
 ];
 
 const FACTIONS = {
@@ -647,11 +647,11 @@ function triggerFracture(state) {
   for (const r of chosen) state.routes[r.key] = { name: r.name, claimedBy: null };
 
   const teamGoals = [
-    { id: "contain", name: "Total Containment", desc: "Clear ALL active rooms to 0 Threat & 0 Eggs." },
-    { id: "shields", name: "Shield Grid", desc: "Have 5+ rooms Shielded at once & Reactor Core at 0 Threat." },
-    { id: "sweep", name: "Station Sweep", desc: "Reduce total Threat across the whole station to ≤ 3 (with 0 Eggs/Locks)." },
-    { id: "power", name: "Power Grid", desc: "Have Reactor Core, Bridge & Engines all at 0 Threat at once." },
-    { id: "perimeter", name: "Perimeter Seal", desc: "Keep all outer-edge rooms at ≤ 1 Threat (with 0 Eggs)." }
+    { id: "contain", name: "Total Containment", desc: "Clear ALL active rooms to 0 Threat & 0 Eggs (survive 2+ Act 2 rounds)." },
+    { id: "shields", name: "Shield Grid", desc: "Have 6+ rooms Shielded at once & Reactor Core at 0 Threat (2+ Act 2 rounds)." },
+    { id: "sweep", name: "Station Sweep", desc: "Reduce total Threat across the station to ≤ 2 with 0 Eggs/Locks (2+ Act 2 rounds)." },
+    { id: "power", name: "Power Grid", desc: "Have Reactor Core, Bridge, Engines & Comms all at 0 Threat at once (2+ Act 2 rounds)." },
+    { id: "perimeter", name: "Perimeter Seal", desc: "Keep all outer-edge rooms at 0 Threat & 0 Eggs (2+ Act 2 rounds)." }
   ];
   state.teamGoal = teamGoals[Math.floor(Math.random() * teamGoals.length)];
 
@@ -695,26 +695,26 @@ function checkWinLoss(state) {
     triggerFracture(state);
     setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, `Act 2: ${Object.values(state.routes).map(r => r.name).join(", ")} are open — or Stabilize all rooms to 0!`, true);
   }
-  if (state.act === 2 && state.teamGoal && !state.winner && state.round > (state.act2TriggerRound || 0)) {
+  if (state.act === 2 && state.teamGoal && !state.winner && state.round >= (state.act2TriggerRound || 0) + 2) {
     let teamWon = false;
     if (state.teamGoal.id === "contain") {
       teamWon = state.rooms.every(r => r.breached || (r.threat === 0 && !r.egg));
     } else if (state.teamGoal.id === "shields") {
       const reactor = state.rooms.find(r => r.id === "reactor");
       const shieldedCount = state.rooms.filter(r => !r.breached && r.shields > 0).length;
-      teamWon = shieldedCount >= 5 && reactor && reactor.threat === 0;
+      teamWon = shieldedCount >= 6 && reactor && !reactor.breached && reactor.threat === 0;
     } else if (state.teamGoal.id === "sweep") {
       const totalThreat = state.rooms.reduce((s, r) => s + (r.breached ? 0 : r.threat), 0);
       const anyEggLock = state.rooms.some(r => !r.breached && (r.egg || r.locked));
-      teamWon = totalThreat <= 3 && !anyEggLock;
+      teamWon = totalThreat <= 2 && !anyEggLock;
     } else if (state.teamGoal.id === "power") {
-      const coreIds = ["reactor", "bridge", "engines"];
+      const coreIds = ["reactor", "bridge", "engines", "comms"];
       teamWon = coreIds.every(id => {
         const rm = state.rooms.find(r => r.id === id);
         return rm && !rm.breached && rm.threat === 0;
       });
     } else if (state.teamGoal.id === "perimeter") {
-      teamWon = state.rooms.every((r, idx) => !isEdgeRoom(idx) || r.breached || (r.threat <= 1 && !r.egg));
+      teamWon = state.rooms.every((r, idx) => !isEdgeRoom(idx) || r.breached || (r.threat === 0 && !r.egg));
     }
     if (teamWon) {
       state.winner = `TEAM VICTORY: ${state.teamGoal.name.toUpperCase()}!`;
@@ -1530,24 +1530,25 @@ function renderGame() {
         tgProg = `${left} rooms left`;
       } else if (tg.id === "shields") {
         const sc = G.rooms.filter(r => !r.breached && r.shields > 0).length;
-        tgProg = `${sc}/5 Shielded`;
+        tgProg = `${sc}/6 Shielded`;
       } else if (tg.id === "sweep") {
         const tot = G.rooms.reduce((s, r) => s + (r.breached ? 0 : r.threat), 0);
-        tgProg = `${tot} total ${tTerm()}`;
+        tgProg = `${tot} total ${tTerm()} (need ≤2)`;
       } else if (tg.id === "power") {
-        const ok = ["reactor", "bridge", "engines"].filter(id => {
+        const ok = ["reactor", "bridge", "engines", "comms"].filter(id => {
           const rm = G.rooms.find(r => r.id === id);
           return rm && !rm.breached && rm.threat === 0;
         }).length;
-        tgProg = `${ok}/3 Core rooms at 0`;
+        tgProg = `${ok}/4 Core rooms at 0`;
       } else if (tg.id === "perimeter") {
-        const bad = G.rooms.filter((r, i) => isEdgeRoom(i) && !r.breached && (r.threat > 1 || r.egg)).length;
+        const bad = G.rooms.filter((r, i) => isEdgeRoom(i) && !r.breached && (r.threat > 0 || r.egg)).length;
         tgProg = `${bad} edge rooms left`;
       }
     }
+    const act2Rounds = Math.min(2, G.round - (G.act2TriggerRound || 0));
     sDesc.innerHTML = `<strong>Escape Routes (1 slot each):</strong><br>${routeLines}
       💥 <strong>Sacrifice (Collapse ${sacMin}–${sacMax}):</strong> 0-${tTerm()} Reactor + 4⚡<br>
-      🛡️ <strong>Team Win (${tg ? tg.name : "Stabilize"}):</strong> ${tg ? fmtThreat(tg.desc) : ""} <em>(${tgProg})</em>`;
+      🛡️ <strong>Team Win (${tg ? tg.name : "Stabilize"}):</strong> ${tg ? fmtThreat(tg.desc) : ""} <em>(${tgProg} | Act 2 Rd ${act2Rounds}/2)</em>`;
 
     const myRoom = G.rooms[me.roomIdx];
     const canPods = rts.pods && isMyTurn && !me.escaped && myRoom.id === "hangar" && !myRoom.breached && !rts.pods.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
