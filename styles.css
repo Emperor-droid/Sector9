@@ -378,9 +378,9 @@ input, select {
 
 .room-top {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 3px;
 }
 .room-name {
   font-size: 0.72rem;
@@ -391,11 +391,18 @@ input, select {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  width: 100%;
 }
 .room-badges {
   display: flex;
   gap: 3px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.room-tile.route-highlight {
+  border-color: #fde047 !important;
+  box-shadow: 0 0 20px rgba(253, 224, 71, 0.85) !important;
+  transform: scale(1.04);
+  z-index: 5;
 }
 .room-token-badge {
   display: inline-flex;
@@ -416,6 +423,7 @@ input, select {
 .room-token-badge.lock { border-color: #fbbf24; color: #fbbf24; }
 .room-token-badge.shield { border-color: #f59e0b; color: #f59e0b; }
 .room-token-badge.breached { border-color: #ef4444; color: #ef4444; background: rgba(69, 10, 10, 0.92); }
+.room-token-badge.fragile { border-color: #fb923c; color: #fed7aa; background: rgba(124, 45, 18, 0.92); }
 .room-token-badge.boss { border-color: #f43f5e; color: #ffe4e6; background: rgba(136, 19, 55, 0.92); font-size: 0.82rem; }
 .room-tile.breached-room { border-color: #7f1d1d; filter: grayscale(0.55); }
 
