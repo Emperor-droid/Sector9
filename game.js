@@ -233,7 +233,7 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
   const marketDeck = shuffle(MARKET_CARDS);
   const market = marketDeck.splice(0, 6);
 
-  const maxCollapse = pCount === 1 ? 7 : (pCount === 2 ? 8 : (pCount === 4 ? 12 : 10));
+  const maxCollapse = pCount === 1 ? 6 : (pCount === 2 ? 8 : (pCount === 4 ? 12 : 10));
   const act2Trigger = pCount <= 2 ? 3 : (pCount === 4 ? 5 : 4);
 
   const state = {
@@ -448,7 +448,10 @@ function runStalkerTurn(state) {
 }
 
 function getThreatDrawCount(state) {
-  if (state.players.length === 1) return 1;
+  if (state.players.length === 1) {
+    if (state.act === 2 && state.round % 2 === 0) return 2;
+    return 1;
+  }
   return state.turnIndex === state.players.length - 1 ? 2 : 1;
 }
 
@@ -586,10 +589,13 @@ function drawOneThreat(state) {
       if (active.length > 0) target = active[Math.floor(Math.random() * active.length)];
     }
     const chain = [];
+    let surgeNote = "";
     if (target) {
-      addLog(state, `CASCADE SURGE! +2 Threat hits ${target.name}!`, "threat");
+      const beforeT = target.threat;
+      addLog(state, `CASCADE SURGE! +2 ${tTerm(state)} hits ${target.name}!`, "threat");
       addThreatToRoom(state, target.gridIdx, new Set(), chain);
       addThreatToRoom(state, target.gridIdx, new Set(), chain);
+      surgeNote = ` (${beforeT} → ${target.threat}/${getOverloadLimit(state, target.gridIdx)})`;
     }
     const seen = state.threatDiscard.filter(c => c.type !== "surge");
     state.threatDiscard = state.threatDiscard.filter(c => c.type === "surge");
@@ -600,7 +606,7 @@ function drawOneThreat(state) {
     const hotNames = state.hotDeckNames.join(", ") || "None";
     addLog(state, `⚠️ INTENSIFY: Reshuffled [${hotNames}] back onto TOP of Threat Deck!`, "act2");
     const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
-    setBoardEvent(state, "Card Drawn: Cascade Surge!", `${target ? `+2 ${tTerm(state)} hit ${target.name}.` : ""}${chainStr} Hot Top Deck: [${hotNames}]`, true);
+    setBoardEvent(state, "Card Drawn: Cascade Surge!", `${target ? `+2 ${tTerm(state)} hit ${target.name}${surgeNote}.` : ""}${chainStr} Hot Top Deck: [${hotNames}]`, true);
   } else if (card.type === "shear") {
     const edges = state.rooms.filter((_, i) => isEdgeRoom(i)).sort((a, b) => b.threat - a.threat);
     if (edges.length >= 2) {
@@ -627,6 +633,7 @@ function swapRooms(state, idxA, idxB) {
 
 function triggerFracture(state) {
   state.act = 2;
+  state.act2TriggerRound = state.round;
   const allPossible = [
     { key: "pods", name: "Escape Pod (Hangar)", roomId: "hangar" },
     { key: "heist", name: "Data Uplink (Comms)", roomId: "comms" },
@@ -688,7 +695,7 @@ function checkWinLoss(state) {
     triggerFracture(state);
     setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, `Act 2: ${Object.values(state.routes).map(r => r.name).join(", ")} are open — or Stabilize all rooms to 0!`, true);
   }
-  if (state.act === 2 && state.teamGoal && !state.winner) {
+  if (state.act === 2 && state.teamGoal && !state.winner && state.round > (state.act2TriggerRound || 0)) {
     let teamWon = false;
     if (state.teamGoal.id === "contain") {
       teamWon = state.rooms.every(r => r.breached || (r.threat === 0 && !r.egg));
