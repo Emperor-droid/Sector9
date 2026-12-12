@@ -544,8 +544,10 @@ function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
         }
       }
     }
-    for (const n of getNeighbors(roomIdx)) {
-      addThreatToRoom(state, n, overloadedSet, chainLog);
+    if (overloadedSet.size < 2) {
+      for (const n of getNeighbors(roomIdx)) {
+        addThreatToRoom(state, n, overloadedSet, chainLog);
+      }
     }
   }
 }
@@ -578,6 +580,7 @@ function drawOneThreat(state) {
       const rm = state.rooms[idx];
       addLog(state, `Threat hits ${card.name}.`, "threat");
       const chain = [];
+      const overloaded = new Set();
       let extra = "";
       if (state.faction === "alien" && rm.egg) {
         const neighbors = getNeighbors(idx);
@@ -588,9 +591,9 @@ function drawOneThreat(state) {
           state.rooms[hatchTarget].egg = true;
           addLog(state, `Lv3 Queen's Brood! ${state.rooms[hatchTarget].name} gained a new Egg!`, "threat");
         }
-        addThreatToRoom(state, hatchTarget, new Set(), chain);
+        addThreatToRoom(state, hatchTarget, overloaded, chain);
       }
-      addThreatToRoom(state, idx, new Set(), chain);
+      addThreatToRoom(state, idx, overloaded, chain);
       const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
       const tName = FACTIONS[state.faction].threatTerm;
       setBoardEvent(state, `Card Drawn: ${card.name}`, `+1 ${tName} added to ${card.name}.${extra}${chainStr}`, false);
@@ -624,9 +627,10 @@ function drawOneThreat(state) {
     let surgeNote = "";
     if (target) {
       const beforeT = target.threat;
+      const surgeSet = new Set();
       addLog(state, `CASCADE SURGE! +2 ${tTerm(state)} hits ${target.name}!`, "threat");
-      addThreatToRoom(state, target.gridIdx, new Set(), chain);
-      addThreatToRoom(state, target.gridIdx, new Set(), chain);
+      addThreatToRoom(state, target.gridIdx, surgeSet, chain);
+      addThreatToRoom(state, target.gridIdx, surgeSet, chain);
       surgeNote = ` (${beforeT} → ${target.threat}/${getOverloadLimit(state, target.gridIdx)})`;
     }
     const seen = state.threatDiscard.filter(c => c.type !== "surge");
@@ -799,7 +803,8 @@ function checkWinLoss(state) {
     addLog(state, "FLAWLESS CONTAINMENT! The crew purged Sector Nine in Act 1!", "act2");
     return;
   }
-  if (state.act === 1 && state.collapse >= state.act2Trigger && state.collapse < state.maxCollapse) {
+  if (state.act === 1 && state.collapse >= state.act2Trigger) {
+    state.collapse = state.act2Trigger;
     triggerFracture(state);
     setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, `Act 2: ${Object.values(state.routes).map(r => r.name).join(", ")} are open — or Stabilize all rooms to 0!`, true);
   }
