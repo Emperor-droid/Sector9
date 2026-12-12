@@ -841,12 +841,27 @@ function triggerFracture(state) {
     { id: "meltdown", minRounds: 2, name: "Core Meltdown", desc: "Reactor Core & Engines both Shielded at 0 Threat + 1 Data collected (2+ Act 2 rds).", twist: "+1 Threat hits Reactor Core & Engines!" },
     { id: "lifesupport", minRounds: 3, name: "Life Support Purge", desc: "Hydroponics & Medbay Shielded at 0 Threat + 0 Brownout rooms (3+ Act 2 rds).", twist: "+1 Threat hits Hydroponics & Medbay!" },
     { id: "uplink", minRounds: 2, name: "Black Box Upload", desc: "Comms & Lab both at 0 Threat + 2+ total Data collected by crew (2+ Act 2 rds).", twist: "An extra Data Token spawns far away!" },
-    { id: "quarantine_win", minRounds: 2, name: "Silent Quarantine", desc: "0 Locked rooms, 0 Fragile rooms & 0 Eggs on station (2+ Act 2 rds).", twist: "1 room is Locked & 1 room cracks (💥2 Fragile)!" },
+    { id: "quarantine_win", minRounds: 2, name: "Silent Quarantine", desc: "0 Locked rooms & 0 Eggs on station + Reactor at 0 Threat (2+ Act 2 rds).", twist: "2 random rooms are Locked down!" },
     { id: "relay", minRounds: 2, name: "Teleport Relay", desc: "Teleporter A, Teleporter B & Hyper-Tube Shielded at 0 Threat + 1 Data (2+ Act 2 rds).", twist: "+1 Threat hits Teleporter A & Teleporter B!" },
     { id: "armory_sweep", minRounds: 2, name: "Armory Lockout", desc: "Armory, Hangar & Airlock Shielded at 0 Threat + 0 Blast Doors (2+ Act 2 rds).", twist: "+1 Threat hits Armory & Hangar!" },
     { id: "reactor_hold", minRounds: 3, name: "Zero-Threat Core", desc: "Reactor Core & all its neighbors at 0 Threat + Reactor Shielded (3+ Act 2 rds).", twist: "+1 Threat hits 2 neighbors of Reactor Core!" }
   ];
-  state.teamGoal = teamGoals[Math.floor(Math.random() * teamGoals.length)];
+  const isAlive = id => {
+    const rm = state.rooms.find(r => r.id === id);
+    return rm && !rm.breached;
+  };
+  const validGoals = teamGoals.filter(g => {
+    if (g.id === "power") return ["reactor", "bridge", "engines", "comms"].every(isAlive);
+    if (g.id === "meltdown") return ["reactor", "engines"].every(isAlive);
+    if (g.id === "lifesupport") return ["hydroponics", "medbay"].every(isAlive);
+    if (g.id === "uplink") return ["comms", "lab"].every(isAlive);
+    if (g.id === "relay") return ["tele_a", "tele_b", "transit"].every(isAlive);
+    if (g.id === "armory_sweep") return ["armory", "hangar", "airlock"].every(isAlive);
+    if (g.id === "reactor_hold" || g.id === "shields" || g.id === "quarantine_win") return isAlive("reactor");
+    return true;
+  });
+  const poolGoals = validGoals.length > 0 ? validGoals : teamGoals;
+  state.teamGoal = poolGoals[Math.floor(Math.random() * poolGoals.length)];
 
   addLog(state, `PROTOCOL FRACTURE! ${state.teamGoal.name} — ${state.teamGoal.twist}`, "act2");
 
@@ -907,10 +922,9 @@ function triggerFracture(state) {
     const extra = sorted.find(r => !r.dataToken && !r.breached);
     if (extra) extra.dataToken = true;
   } else if (tgId === "quarantine_win") {
-    const lc = state.rooms.filter(r => !r.breached && !r.locked);
-    if (lc.length > 0) lc[Math.floor(Math.random() * lc.length)].locked = true;
-    const fc = state.rooms.filter(r => !r.breached && !r.fragile);
-    if (fc.length > 0) fc[Math.floor(Math.random() * fc.length)].fragile = true;
+    for (const rm of shuffle(state.rooms.filter(r => !r.breached && !r.locked)).slice(0, 2)) {
+      rm.locked = true;
+    }
   } else if (tgId === "relay") {
     for (const id of ["tele_a", "tele_b"]) {
       const rm = state.rooms.find(r => r.id === id && !r.breached);
@@ -993,7 +1007,8 @@ function checkWinLoss(state) {
       const lb = state.rooms.find(r => r.id === "lab");
       teamWon = cm && lb && !cm.breached && !lb.breached && cm.threat === 0 && lb.threat === 0 && totalData >= 2;
     } else if (state.teamGoal.id === "quarantine_win") {
-      teamWon = state.rooms.every(r => r.breached || (!r.locked && !r.fragile && !r.egg));
+      const rc = state.rooms.find(r => r.id === "reactor");
+      teamWon = rc && !rc.breached && rc.threat === 0 && state.rooms.every(r => r.breached || (!r.locked && !r.egg));
     } else if (state.teamGoal.id === "relay") {
       teamWon = ["tele_a", "tele_b", "transit"].every(id => {
         const rm = state.rooms.find(r => r.id === id);
@@ -1971,8 +1986,10 @@ function renderGame() {
         }).length;
         tgProg = `${ok}/2 at 0, ${totalData}/2 Data`;
       } else if (tg.id === "quarantine_win") {
-        const bad = G.rooms.filter(r => !r.breached && (r.locked || r.fragile || r.egg)).length;
-        tgProg = `${bad} hazard rooms left`;
+        const bad = G.rooms.filter(r => !r.breached && (r.locked || r.egg)).length;
+        const rc = G.rooms.find(r => r.id === "reactor");
+        const rcOk = rc && !rc.breached && rc.threat === 0 ? 1 : 0;
+        tgProg = `${bad} locked/egg left, Reactor ${rcOk}/1`;
       } else if (tg.id === "relay") {
         const ok = ["tele_a", "tele_b", "transit"].filter(id => {
           const rm = G.rooms.find(r => r.id === id);
