@@ -434,6 +434,7 @@ input, select {
 .t-pip.on.aegis { background: #fb923c; border-color: #ffedd5; box-shadow: 0 0 7px #fb923c; }
 .t-pip.on.solar { background: #facc15; border-color: #fef08a; box-shadow: 0 0 7px #facc15; }
 .t-pip.on.stalker { background: #f43f5e; border-color: #fecdd3; box-shadow: 0 0 7px #f43f5e; }
+.t-pip.on.quantum { background: #38bdf8; border-color: #bae6fd; box-shadow: 0 0 7px #38bdf8; }
 
 .room-mid {
   display: flex;

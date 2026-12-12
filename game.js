@@ -6,7 +6,9 @@ const ROLES = {
   pilot:         { name: "Pilot",         color: "#38bdf8", avatar: "assets/role_pilot.jpg",         passive: "First Move each turn is FREE.", sig: { id: "evade", name: "Evade", desc: "Move 1, Draw 1", art: "assets/card_1.jpg", cost: 0, effects: { move: 1, draw: 1 } } },
   tactician:     { name: "Tactician",     color: "#f43f5e", avatar: "assets/role_tactician.jpg",     passive: "Clear 2+ Threat in a turn: +1 Energy.", sig: { id: "sweep", name: "Sweep", desc: "Clear 2 Threat", art: "assets/card_2.jpg", cost: 0, effects: { clear: 2 } } },
   hacker:        { name: "Hacker",        color: "#2dd4bf", avatar: "assets/role_hacker.jpg",        passive: "1/turn: Peek top 2 Threats & unlock adjacent room.", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
-  quartermaster: { name: "Quartermaster", color: "#a78bfa", avatar: "assets/role_quartermaster.jpg", passive: "All Market cards cost -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } }
+  quartermaster: { name: "Quartermaster", color: "#a78bfa", avatar: "assets/role_quartermaster.jpg", passive: "All Market cards cost -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } },
+  smuggler:      { name: "Smuggler",      color: "#fb923c", avatar: "assets/card_bm_syphon.jpg",     passive: "Black Market -1⚡; 1/turn: +1⚡ if in 1+ Threat room.", sig: { id: "contraband_run", name: "Blackout Run", desc: "+1 Energy, Draw 1", art: "assets/card_bm_syphon.jpg", cost: 0, effects: { energy: 1, draw: 1 } } },
+  navigator:     { name: "Navigator",     color: "#60a5fa", avatar: "assets/room_9.jpg",           passive: "1/turn: Free Swap with an adjacent room.", sig: { id: "vector_shift", name: "Vector Shift", desc: "Move 1, +1 Swap", art: "assets/room_10.jpg", cost: 0, effects: { move: 1, swap: 1 } } }
 };
 
 const SVG_ICONS = {
@@ -99,6 +101,7 @@ const FACTIONS = {
   solar: { name: "★★☆☆☆ Solar Flare", threatTerm: "Radiation", rule: "Starting your turn in an unshielded 2+ Radiation room discards 1 card.", intro: "A massive <strong>Solar Flare</strong> is bombarding the station with lethal Radiation! Use Shields and avoid starting turns in unshielded 2+ Radiation rooms.", defeat: "The <strong>Solar Flare</strong> fried Sector Nine's hull! Radiation overwhelmed the station before the crew could escape." },
   aegis: { name: "★★★☆☆ A.E.G.I.S. AI", threatTerm: "System Breach", rule: "Starts with 1 Locked room. Breach hitting a 2-Breach room Locks it (+1 Move to enter; 1 Clear unlocks).", intro: "The station's AI, <strong>A.E.G.I.S.</strong>, has gone rogue! It is locking down corridors and triggering System Breaches across the decks.", defeat: "<strong>A.E.G.I.S. AI</strong> locked down and destroyed Sector Nine before the crew could escape!" },
   alien: { name: "★★★★☆ Alien Swarm", threatTerm: "Infestation", rule: "Starts with 1 Egg. Overloads leave an Egg. Infestation hitting an Egg room Hatches (+1 Infestation to a neighbor)! Egg rooms Overload at 2.", intro: "A <strong>Xenomorph Alien Swarm</strong> has breached the hull! An Egg has already been spotted—keep Infestation away from Egg rooms before they hatch!", defeat: "The <strong>Alien Swarm</strong> overran Sector Nine! The station collapsed under the Infestation before the crew could escape." },
+  quantum: { name: "★★★★☆ Quantum Anomaly", threatTerm: "Distortion", rule: "Whenever Distortion hits a 2+ Distortion room, it warps (swaps places) with a random neighbor!", intro: "A <strong>Quantum Anomaly</strong> is warping Sector Nine's spatial grid! Rooms at 2+ Distortion swap places with neighbors.", defeat: "The <strong>Quantum Anomaly</strong> tore Sector Nine's spacetime apart before the crew could escape!" },
   stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "Acts as a 4th player once per round: stalks 2 rooms toward the nearest player and deals +1 Collapse if it catches you (max 1/round). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew! It takes its own turn at the end of every round, stalking 2 rooms toward the nearest player—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" }
 };
 
@@ -305,12 +308,34 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     }
   }
 
-  // Calm initial threats scaled by player count (5 for 1-2P, 6 for 3P, 7 for 4P)
-  const initCount = pCount <= 2 ? 5 : (pCount === 4 ? 7 : 6);
+  // Calm initial threats scaled by player count (5 for 1-2P, 6 for 3P, 7 for 4P) + Lv4 extra threat
+  const initCount = (pCount <= 2 ? 5 : (pCount === 4 ? 7 : 6)) + (advLevel >= 4 ? 1 : 0);
   const setupRooms = shuffle(nonBridge).slice(0, initCount);
   for (const sr of setupRooms) {
     sr.threat = 1;
     addLog(state, `Initial ${tTerm(state)} detected in ${sr.name}.`, "threat");
+  }
+  if (advLevel >= 4 && nonBridge.length > 0) {
+    const fragRm = nonBridge[Math.floor(Math.random() * nonBridge.length)];
+    fragRm.fragile = true;
+    addLog(state, `Lv4 Volatile Hull: ${fragRm.name} starts Fragile (💥2)!`, "threat");
+  }
+  if (advLevel >= 5) {
+    const reactor = state.rooms.find(r => r.id === "reactor");
+    if (reactor) {
+      reactor.threat = Math.max(reactor.threat, 1);
+      addLog(state, `Lv5 Blackout Protocol: Reactor Core starts at 1 ${tTerm(state)}!`, "threat");
+    }
+    const pairs = [];
+    for (let i = 0; i < state.rooms.length; i++) {
+      for (const n of getNeighbors(i)) {
+        if (i < n) pairs.push(doorKey(state.rooms[i].cellIdx, state.rooms[n].cellIdx));
+      }
+    }
+    for (const dk of shuffle(pairs).slice(0, 2)) {
+      state.blastDoors.push(dk);
+    }
+    addLog(state, `Lv5 Blackout Protocol: 2 Blast Doors slammed shut!`, "threat");
   }
   state.boardEvents = [];
   return state;
@@ -381,7 +406,8 @@ function getMarketCardCost(state, player, card) {
   const myRoom = state.rooms[player.roomIdx];
   const inArmory = myRoom && !myRoom.breached && myRoom.id === "armory" && card.isClear;
   const isQM = player.role === "quartermaster";
-  const discount = (inArmory || isQM) ? 1 : 0; // Room & character discounts do not stack
+  const isSmugglerBM = player.role === "smuggler" && card.blackMarket;
+  const discount = (inArmory || isQM || isSmugglerBM) ? 1 : 0; // Room & character discounts do not stack
   return Math.max(1, card.cost - discount);
 }
 
@@ -506,6 +532,25 @@ function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
   if (state.faction === "aegis" && room.threat >= 2 && !room.locked) {
     room.locked = true;
     addLog(state, `A.E.G.I.S. locked ${room.name}!`, "threat");
+  }
+  if (state.faction === "quantum" && room.threat >= 2) {
+    const nbrs = getNeighbors(roomIdx);
+    if (nbrs.length > 0) {
+      const swapIdx = nbrs[Math.floor(Math.random() * nbrs.length)];
+      const swapRm = state.rooms[swapIdx];
+      swapRooms(state, roomIdx, swapIdx);
+      addLog(state, `🌀 QUANTUM WARP! ${room.name} (2+ Distortion) swapped places with ${swapRm.name}!`, "threat");
+      chainLog.push(`${room.name} ↔ ${swapRm.name} (Warp)`);
+      if (state.advLevel >= 3) {
+        if (swapRm.shields > 0) {
+          swapRm.shields -= 1;
+          addLog(state, `Lv3 Phase Shift! ${swapRm.name} lost 1 Shield!`, "threat");
+        } else if (!swapRm.locked && !swapRm.breached) {
+          swapRm.locked = true;
+          addLog(state, `Lv3 Phase Shift! ${swapRm.name} was Locked!`, "threat");
+        }
+      }
+    }
   }
 
   room.threat += 1;
@@ -1248,6 +1293,22 @@ function applyAction(state, seatIdx, action) {
       const unlockMsg = unlocked.length ? ` Unlocked: ${unlocked.join(", ")}.` : "";
       addLog(state, `${p.name} (Hacker) scanned Threat Deck: [${top2}].${unlockMsg}`);
       setBoardEvent(state, "HACKER SCAN", `Next Threats: ${top2}.${unlockMsg}`, false);
+      return true;
+    }
+    if (p.role === "smuggler") {
+      if (state.rooms[p.roomIdx].threat < 1) {
+        state.lastHint = `Smuggler needs to be in a 1+ ${tTerm(state)} room to gain +1⚡!`;
+        return true;
+      }
+      pool.passiveUsed = true;
+      pool.energy += 1;
+      addLog(state, `${p.name} (Smuggler) siphoned +1 Energy from ${state.rooms[p.roomIdx].name}!`);
+      return true;
+    }
+    if (p.role === "navigator") {
+      pool.passiveUsed = true;
+      pool.swap += 1;
+      addLog(state, `${p.name} (Navigator) prepped a free Room Swap!`);
       return true;
     }
     return false;
@@ -2187,6 +2248,8 @@ document.getElementById("btn-restart").onclick = () => {
       <option value="1" ${(G.advLevel||1)===1?"selected":""}>Level 1 — Standard (Core Rules)</option>
       <option value="2" ${(G.advLevel||1)===2?"selected":""}>Level 2 — Zero-G Drift (2 edge rooms swap every round)</option>
       <option value="3" ${(G.advLevel||1)===3?"selected":""}>Level 3 — Apex Protocol (Zero-G Drift + Adversary Signature Twist)</option>
+      <option value="4" ${(G.advLevel||1)===4?"selected":""}>Level 4 — Volatile Hull (Lv 3 + 1 Fragile room + 1 extra Threat)</option>
+      <option value="5" ${(G.advLevel||1)===5?"selected":""}>Level 5 — Blackout Protocol (Lv 4 + Reactor starts at 1 + 2 Blast Doors)</option>
     </select>
     <button id="btn-confirm-restart" class="btn primary" style="width:100%;margin-top:6px;">Start New Mission</button>
   `;
