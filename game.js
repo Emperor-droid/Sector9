@@ -865,7 +865,13 @@ function triggerFracture(state) {
     if (g.id === "reactor_hold" || g.id === "shields" || g.id === "quarantine_win") return isAlive("reactor");
     return true;
   });
-  const poolGoals = validGoals.length > 0 ? validGoals : teamGoals;
+  const lvl = state.advLevel || 1;
+  const tier1 = ["power", "meltdown", "uplink", "relay", "armory_sweep", "quarantine_win"];
+  const tier2 = ["sweep", "perimeter", "lifesupport", "reactor_hold"];
+  const tier3 = ["contain", "shields"];
+  const allowedIds = lvl <= 2 ? tier1 : (lvl === 3 ? [...tier1, ...tier2] : [...tier2, ...tier3]);
+  const levelGoals = validGoals.filter(g => allowedIds.includes(g.id));
+  const poolGoals = levelGoals.length > 0 ? levelGoals : (validGoals.length > 0 ? validGoals : teamGoals);
   state.teamGoal = poolGoals[Math.floor(Math.random() * poolGoals.length)];
 
   addLog(state, `PROTOCOL FRACTURE! ${state.teamGoal.name} — ${state.teamGoal.twist}`, "act2");
