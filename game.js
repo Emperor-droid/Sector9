@@ -57,7 +57,7 @@ const ROOM_TEMPLATES = [
   { id: "hydroponics", name: "Hydroponics", art: "assets/room_5.jpg", rule: "1/turn: 1 Energy → Draw 1 (2+ Threat: -1 card)", action: "hydro" },
   { id: "comms", name: "Comms", art: "assets/room_6.jpg", rule: "1/turn: Peek top Threat.", action: "comms" },
   { id: "lab", name: "Lab", art: "assets/room_7.jpg", rule: "1/turn: 1 Energy → Trash 1 Starter.", action: "lab" },
-  { id: "cargo", name: "Cargo Bay", art: "assets/room_8.jpg", rule: "1/turn: +1 Energy w/ ally.", action: "cargo" },
+  { id: "cargo", name: "Cargo Bay", art: "assets/room_8.jpg", rule: "1/turn: +1 Energy (w/ ally in co-op).", action: "cargo" },
   { id: "airlock", name: "Airlock", art: "assets/room_9.jpg", rule: "2 Moves → Jump to edge.", action: "airlock" },
   { id: "engines", name: "Engines", art: "assets/room_10.jpg", rule: "1/turn: 2 Energy → Swap w/ neighbor.", action: "engines" },
   { id: "cryo", name: "Cryo Bay", art: "assets/room_11.jpg", rule: "Neighbors Overload at 4." },
@@ -79,6 +79,8 @@ const MARKET_CARDS = [
   ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", exhaust: true, cost: 5, isClear: true, desc: "-1 Collapse, Clear 1 (Exhausts!)", art: "assets/card_nano.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Scrapper", cost: 3, desc: "Draw 1, Trash 1 Starter", art: "assets/card_bm_laser.jpg", effects: { draw: 1, trashStarter: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Hull Reinforcer", cost: 4, desc: "Repair Fragile + 1 Shield", art: "assets/card_3.jpg", effects: { repairFragile: 1, shield: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Patch Drone", cost: 4, isClear: true, desc: "Clear 1 here + 1 in neighbor", art: "assets/card_nano.jpg", effects: { clear: 1, splashClear: 1 } })),
   // One-Shot Exhaust Super Cards
   { name: "Orbital Drop", exhaust: true, cost: 4, desc: "+3 Shields here (Exhausts!)", art: "assets/card_3.jpg", effects: { shield: 3 } },
   { name: "Hyper-Drive", exhaust: true, cost: 4, desc: "Move 5, +1 Swap (Exhausts!)", art: "assets/card_1.jpg", effects: { move: 5, swap: 1 } },
@@ -87,6 +89,8 @@ const MARKET_CARDS = [
   { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
   { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_bm_laser.jpg", effects: { clear: 3, neighborThreat: 1 } },
   { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_bm_jump.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
+  { name: "Neural Override", blackMarket: true, cost: 2, desc: "Draw 2, +1 Energy — +1 Threat here!", art: "assets/card_0.jpg", effects: { draw: 2, energy: 1, selfThreat: 1 } },
+  { name: "Emergency Beacon", blackMarket: true, exhaust: true, cost: 4, desc: "Jump to ally (or +2 Move) — +1 Collapse (Exhausts!)", art: "assets/card_1.jpg", effects: { jumpToAlly: 1, addCollapse: 1 } },
   { name: "Void Capacitor", blackMarket: true, exhaust: true, cost: 5, desc: "+4 Energy — +1 Collapse (Exhausts!)", art: "assets/card_bm_void.jpg", effects: { energy: 4, addCollapse: 1 } }
 ];
 
@@ -224,18 +228,20 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     };
   });
 
-  // Build Threat Deck: 15 Room cards + 4 Low-Pressure Drift + 3 Hull Shear + 2 Cascade Surge + 2 Structural Fracture (26 cards)
+  // Build Threat Deck: 15 Room cards + 4 Drift + 3 Shear + 2 Surge + 2 Fracture + 1 Lockdown + 1 Quarantine (28 cards)
   const roomThreats = shuffle(ROOM_TEMPLATES.map(r => ({ type: "room", roomId: r.id, name: r.name })));
   const drifts = Array(4).fill(null).map(() => ({ type: "drift", name: "Low-Pressure Drift" }));
   const shears = Array(3).fill(null).map(() => ({ type: "shear", name: "Hull Shear" }));
   const surges = Array(2).fill(null).map(() => ({ type: "surge", name: "Cascade Surge" }));
   const fractures = Array(2).fill(null).map(() => ({ type: "fracture", name: "Structural Fracture" }));
-  const threatDeck = shuffle([...roomThreats, ...drifts, ...shears, ...surges, ...fractures]);
+  const lockdowns = Array(1).fill(null).map(() => ({ type: "lockdown", name: "Corridor Lockdown" }));
+  const quarantines = Array(1).fill(null).map(() => ({ type: "quarantine", name: "Quarantine Seal" }));
+  const threatDeck = shuffle([...roomThreats, ...drifts, ...shears, ...surges, ...fractures, ...lockdowns, ...quarantines]);
 
   const marketDeck = shuffle(MARKET_CARDS);
   const market = marketDeck.splice(0, 6);
 
-  const maxCollapse = pCount === 1 ? 6 : (pCount === 2 ? 7 : (pCount === 4 ? 11 : 9));
+  const maxCollapse = pCount === 1 ? 7 : (pCount === 2 ? 7 : (pCount === 4 ? 11 : 9));
   const act2Trigger = pCount === 1 ? 3 : (pCount === 2 ? 2 : (pCount === 4 ? 4 : 3));
 
   const state = {
@@ -269,6 +275,7 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     overloadSeq: 0,
     stasisUsed: false,
     skipThreatThisTurn: false,
+    sealedRoomIdx: null,
     lastHint: "",
     turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false },
     log: [{ text: "Mission started! Survive Act 1 together.", cls: "" }]
@@ -403,6 +410,24 @@ function syncStationEffects(state) {
   }
 }
 
+function applyStalkerHit(state, bName, hunted) {
+  const dmg = 1;
+  state.collapse = Math.min(state.maxCollapse, state.collapse + dmg);
+  let extra = "";
+  if (state.advLevel >= 3) {
+    for (const pl of state.players) {
+      if (!pl.escaped && pl.roomIdx === state.bossRoomIdx && pl.hand.length > 0) {
+        pl.pendingDiscard = (pl.pendingDiscard || 0) + 1;
+        addLog(state, `Lv3 Apex Ambush! ${pl.name} must discard 1 card!`, "threat");
+        extra = " + Lv3 Discard!";
+      }
+    }
+  }
+  const verb = hunted ? `hunted into ${bName} & struck` : `struck crew in ${bName}`;
+  addLog(state, `👾 THE STALKER ${verb}! (+${dmg} Collapse!${extra})`, "threat");
+  setBoardEvent(state, "STALKER TURN!", `The Stalker ${verb} (+${dmg} Collapse${extra})!`, true);
+}
+
 function runStalkerTurn(state) {
   if (state.faction !== "stalker" || state.bossRoomIdx === null) return;
   const activePlayers = state.players.filter(p => !p.escaped);
@@ -414,11 +439,7 @@ function runStalkerTurn(state) {
     if (targetSet.has(state.bossRoomIdx)) {
       if (!hitThisRound) {
         hitThisRound = true;
-        const bName = state.rooms[state.bossRoomIdx].name;
-        const dmg = 1;
-        state.collapse = Math.min(state.maxCollapse, state.collapse + dmg);
-        addLog(state, `👾 THE STALKER struck crew in ${bName}! (+${dmg} Collapse!)`, "threat");
-        setBoardEvent(state, "STALKER TURN!", `The Stalker caught crew in ${bName} (+${dmg} Collapse)!`, true);
+        applyStalkerHit(state, state.rooms[state.bossRoomIdx].name, false);
       }
       break;
     }
@@ -444,10 +465,7 @@ function runStalkerTurn(state) {
     const bName = state.rooms[state.bossRoomIdx].name;
     if (targetSet.has(state.bossRoomIdx) && !hitThisRound) {
       hitThisRound = true;
-      const dmg = 1;
-      state.collapse = Math.min(state.maxCollapse, state.collapse + dmg);
-      addLog(state, `👾 THE STALKER hunted into ${bName} & struck! (+${dmg} Collapse!)`, "threat");
-      setBoardEvent(state, "STALKER TURN!", `The Stalker hunted into ${bName} and struck (+${dmg} Collapse)!`, true);
+      applyStalkerHit(state, bName, true);
       break;
     }
   }
@@ -656,6 +674,59 @@ function drawOneThreat(state) {
       addLog(state, `💥 STRUCTURAL FRACTURE! ${target.name} cracked — Overload limit is now ${newLim} (was ${prevLim})!`, "threat");
       setBoardEvent(state, "Card Drawn: Structural Fracture!", `${target.name} suffered hull stress! Overload limit dropped from ${prevLim} to ${newLim}.${chainStr}`, true);
     }
+  } else if (card.type === "lockdown") {
+    const counts = state.rooms.map((r, i) => ({
+      r,
+      cnt: state.players.filter(pl => !pl.escaped && pl.roomIdx === i).length
+    })).filter(x => !x.r.breached);
+    counts.sort((a, b) => b.cnt - a.cnt);
+    const unlockedOccupied = counts.filter(x => x.cnt > 0 && !x.r.locked);
+    const unlockedAny = counts.filter(x => !x.r.locked);
+    const pick = unlockedOccupied.length > 0 ? unlockedOccupied[0].r : (unlockedAny.length > 0 ? unlockedAny[Math.floor(Math.random() * unlockedAny.length)].r : (counts[0] ? counts[0].r : null));
+    if (pick) {
+      if (!pick.locked) {
+        pick.locked = true;
+        addLog(state, `🔒 CORRIDOR LOCKDOWN! ${pick.name} was locked down!`, "threat");
+        setBoardEvent(state, "Card Drawn: Corridor Lockdown!", `${pick.name} is now 🔒 Locked (+1 Move to enter, or 1 Clear to unlock).`, false);
+      } else {
+        const chain = [];
+        addThreatToRoom(state, pick.gridIdx, new Set(), chain);
+        addLog(state, `🔒 CORRIDOR LOCKDOWN! ${pick.name} was already locked → +1 ${tTerm(state)}!`, "threat");
+        setBoardEvent(state, "Card Drawn: Corridor Lockdown!", `${pick.name} was already locked and took +1 ${tTerm(state)}!`, false);
+      }
+    }
+  } else if (card.type === "quarantine") {
+    const activeRooms = state.rooms.filter(r => !r.breached);
+    const occupied = activeRooms.filter(r => state.players.some(pl => !pl.escaped && pl.roomIdx === r.gridIdx));
+    const pool = occupied.length > 0 ? occupied : activeRooms;
+    if (pool.length > 0) {
+      const target = pool[Math.floor(Math.random() * pool.length)];
+      state.sealedRoomIdx = target.gridIdx;
+      const nbrs = getNeighbors(target.gridIdx).filter(n => !state.rooms[n].breached);
+      const fallbackNbrs = getNeighbors(target.gridIdx);
+      const destPool = nbrs.length > 0 ? nbrs : fallbackNbrs;
+      let pushedNames = [];
+      if (destPool.length > 0) {
+        const destIdx = destPool[Math.floor(Math.random() * destPool.length)];
+        const destRoom = state.rooms[destIdx];
+        for (const pl of state.players) {
+          if (!pl.escaped && pl.roomIdx === target.gridIdx) {
+            pl.roomIdx = destIdx;
+            if (!pl.visitedRooms.includes(destIdx)) {
+              pl.visitedRooms.push(destIdx);
+              trackAgenda(state, pl, "explorer");
+            }
+            if (state.act === 2 && pl.keycards.includes(destRoom.id) && !pl.keysFound.includes(destRoom.id)) {
+              pl.keysFound.push(destRoom.id);
+            }
+            pushedNames.push(`${pl.name} → ${destRoom.name}`);
+          }
+        }
+      }
+      const pushStr = pushedNames.length ? ` Pushed: ${pushedNames.join(", ")}.` : "";
+      addLog(state, `🚫 QUARANTINE SEAL! ${target.name} is shut down for 1 turn!${pushStr}`, "threat");
+      setBoardEvent(state, "Card Drawn: Quarantine Seal!", `${target.name} is unusable for the next turn and reopens after!${pushStr}`, true);
+    }
   }
 }
 
@@ -836,6 +907,18 @@ function advanceTurn(state) {
     runStalkerTurn(state);
     checkWinLoss(state);
     if (state.winner) return;
+    if (state.act === 2 && state.round % 2 === 0) {
+      const dataRooms = state.rooms.filter(r => r.dataToken);
+      for (const dr of dataRooms) {
+        const nbrs = getNeighbors(dr.gridIdx).filter(n => !state.rooms[n].breached && !state.rooms[n].dataToken);
+        if (nbrs.length > 0) {
+          const nextIdx = nbrs[Math.floor(Math.random() * nbrs.length)];
+          dr.dataToken = false;
+          state.rooms[nextIdx].dataToken = true;
+          addLog(state, `💾 DATA SHIFT: Data Token drifted from ${dr.name} to ${state.rooms[nextIdx].name}!`, "act2");
+        }
+      }
+    }
     if ((state.advLevel || 1) >= 2) {
       const edges = shuffle(state.rooms.filter((_, i) => isEdgeRoom(i)));
       if (edges.length >= 2) {
@@ -938,6 +1021,44 @@ function applyAction(state, seatIdx, action) {
     if (card.effects.reduceCollapse) {
       state.collapse = Math.max(0, state.collapse - card.effects.reduceCollapse);
     }
+    if (card.effects.repairFragile) {
+      const rm = state.rooms[p.roomIdx];
+      if (rm.fragile) {
+        rm.fragile = false;
+        addLog(state, `🔧 ${p.name} repaired Structural Fracture in ${rm.name}!`);
+      }
+    }
+    if (card.effects.splashClear) {
+      const nbrs = getNeighbors(p.roomIdx)
+        .map(n => state.rooms[n])
+        .filter(r => !r.breached && (r.threat > 0 || r.egg || r.locked))
+        .sort((a, b) => b.threat - a.threat);
+      if (nbrs.length > 0) {
+        const nr = nbrs[0];
+        if (nr.threat > 0) nr.threat -= 1;
+        else if (nr.egg) nr.egg = false;
+        else if (nr.locked) nr.locked = false;
+        addLog(state, `🤖 Patch Drone cleared 1 hazard in neighboring ${nr.name}!`);
+      }
+    }
+    if (card.effects.jumpToAlly) {
+      const ally = state.players.find(o => o.idx !== p.idx && !o.escaped && o.roomIdx !== p.roomIdx && o.roomIdx !== state.sealedRoomIdx);
+      if (ally) {
+        p.roomIdx = ally.roomIdx;
+        const dest = state.rooms[ally.roomIdx];
+        if (!p.visitedRooms.includes(ally.roomIdx)) {
+          p.visitedRooms.push(ally.roomIdx);
+          trackAgenda(state, p, "explorer");
+        }
+        if (state.act === 2 && p.keycards.includes(dest.id) && !p.keysFound.includes(dest.id)) {
+          p.keysFound.push(dest.id);
+        }
+        addLog(state, `📡 Emergency Beacon! ${p.name} jumped to ${ally.name} in ${dest.name}!`);
+      } else {
+        pool.move += 2;
+        addLog(state, `📡 Emergency Beacon! No ally to jump to → gained +2 Move.`);
+      }
+    }
     addLog(state, `${p.name} played ${card.name}.`);
     checkWinLoss(state);
     return true;
@@ -971,6 +1092,10 @@ function applyAction(state, seatIdx, action) {
 
     // Airlock jump to any edge room (checked before swap)
     if (pool.airlockJump && isEdgeRoom(targetIdx) && targetIdx !== p.roomIdx) {
+      if (targetIdx === state.sealedRoomIdx) {
+        state.lastHint = `🚫 ${targetRoom.name} is under Quarantine Seal until next turn!`;
+        return true;
+      }
       pool.airlockJump = false;
       p.roomIdx = targetIdx;
       addLog(state, `${p.name} airlock-jumped to ${targetRoom.name}!`);
@@ -1005,6 +1130,10 @@ function applyAction(state, seatIdx, action) {
     }
     const medicRemoteClear = p.role === "medic" && isAdj && pool.clear > 0 && (action.forceClear || pool.move < (targetRoom.locked ? 2 : 1));
     if (isAdj && !medicRemoteClear) {
+      if (targetIdx === state.sealedRoomIdx) {
+        state.lastHint = `🚫 ${targetRoom.name} is under Quarantine Seal until next turn!`;
+        return true;
+      }
       if (blockedByDoor) {
         state.lastHint = `🚧 Blast Door between ${myRoom.name} & ${targetRoom.name}! Spend 1 Clear to open it.`;
         return true;
@@ -1121,9 +1250,10 @@ function applyAction(state, seatIdx, action) {
 
   if (action.type === "useRoomPower") {
     const room = state.rooms[p.roomIdx];
-    if (pool.roomUsed || room.breached || (state.brownoutIds || []).includes(room.id)) {
-      if ((state.brownoutIds || []).includes(room.id)) state.lastHint = `⚡ ${room.name} is in Reactor Brownout! Cool Reactor Core below 2.`;
-      return (state.brownoutIds || []).includes(room.id);
+    if (pool.roomUsed || room.breached || p.roomIdx === state.sealedRoomIdx || (state.brownoutIds || []).includes(room.id)) {
+      if (p.roomIdx === state.sealedRoomIdx) state.lastHint = `🚫 ${room.name} is under Quarantine Seal until next turn!`;
+      else if ((state.brownoutIds || []).includes(room.id)) state.lastHint = `⚡ ${room.name} is in Reactor Brownout! Cool Reactor Core below 2.`;
+      return p.roomIdx === state.sealedRoomIdx || (state.brownoutIds || []).includes(room.id);
     }
     if (room.action === "medbay" && pool.energy >= 1 && room.threat > 0) {
       pool.energy -= 1; room.threat -= 1; pool.roomUsed = true; pool.clearedThisTurn += 1;
@@ -1150,7 +1280,7 @@ function applyAction(state, seatIdx, action) {
       addLog(state, `${p.name} spent 1⚡ & trashed ${trashed.name} in the Lab.`);
       return true;
     }
-    if (room.action === "cargo" && state.players.some(o => o.idx !== p.idx && !o.escaped && o.roomIdx === p.roomIdx)) {
+    if (room.action === "cargo" && (state.players.length === 1 || state.players.some(o => o.idx !== p.idx && !o.escaped && o.roomIdx === p.roomIdx))) {
       pool.energy += 1; pool.roomUsed = true;
       addLog(state, `${p.name} gained +1 Energy in Cargo Bay.`);
       return true;
@@ -1168,7 +1298,7 @@ function applyAction(state, seatIdx, action) {
     if ((room.action === "tele_a" || room.action === "tele_b") && pool.move >= 1) {
       const destId = room.action === "tele_a" ? "tele_b" : "tele_a";
       const destRoom = state.rooms.find(r => r.id === destId);
-      if (destRoom && !destRoom.breached) {
+      if (destRoom && !destRoom.breached && destRoom.gridIdx !== state.sealedRoomIdx) {
         pool.move -= 1; pool.roomUsed = true;
         if (state.faction === "hive" && destRoom.threat >= 2 && p.hand.length > 0) {
           p.pendingDiscard = (p.pendingDiscard || 0) + 1;
@@ -1319,6 +1449,10 @@ function applyAction(state, seatIdx, action) {
     if (oxygenLow && p.hand.length > 0) {
       p.discard.push(p.hand.pop());
       addLog(state, `🌿 Oxygen Low (Hydroponics >= 2)! ${p.name} starts next turn with -1 card!`, "threat");
+    }
+    if (state.sealedRoomIdx !== null) {
+      addLog(state, `🔓 Quarantine Seal lifted on ${state.rooms[state.sealedRoomIdx]?.name || "room"}.`);
+      state.sealedRoomIdx = null;
     }
 
     if (state.skipThreatThisTurn) {
@@ -1491,6 +1625,7 @@ function renderGame() {
     else if (adjSet.has(idx) || (G.turnPool.airlockJump && isEdgeRoom(idx))) tile.classList.add("adj-room");
     if (rm.threat >= limit - 1) tile.classList.add("danger");
     if (rm.breached) tile.classList.add("breached-room");
+    if (G.sealedRoomIdx === idx) tile.classList.add("sealed-room");
     if ((G.brownoutIds || []).includes(rm.id)) tile.classList.add("brownout-room");
     if ((G.lastMovedRooms || []).includes(idx)) tile.classList.add("room-moved");
 
@@ -1507,6 +1642,7 @@ function renderGame() {
     const badges = [
       G.bossRoomIdx === idx ? `<span class="room-token-badge boss" title="The Stalker Boss! Spend 1 Clear to repel"><img class="pawn-avatar" src="assets/boss_stalker.jpg" alt="Boss" /> BOSS</span>` : "",
       rm.breached ? `<span class="room-token-badge breached" title="Breached: Offline & Unfixable">${SVG_ICONS.breached}</span>` : "",
+      G.sealedRoomIdx === idx ? `<span class="room-token-badge sealed" title="Quarantine Seal: Unusable for 1 turn">🚫 SEALED</span>` : "",
       rm.fragile ? `<span class="room-token-badge fragile" title="Structural Fracture: Overload limit reduced to ${limit}">💥${limit}</span>` : "",
       (G.brownoutIds || []).includes(rm.id) ? `<span class="room-token-badge brownout" title="Reactor Brownout: Power Offline">⚡OUT</span>` : "",
       rm.shields > 0 ? `<span class="room-token-badge shield" title="Shields">${SVG_ICONS.shield}${rm.shields}</span>` : "",
@@ -2070,7 +2206,7 @@ document.getElementById("btn-rules").onclick = () => {
     <p><strong>2. Click Rooms:</strong> Click an adjacent room to Move (or Swap). Click your current room to Clear Threat or place a Shield.</p><br>
     <p><strong>3. Buy Upgrades:</strong> Spend ⚡ Energy in the Station Market on the left.</p><br>
     <p><strong>4. End Turn:</strong> Draws 5 new cards and flips 1 Threat Card (2 in Act 2). At <strong>3 Threat</strong>, a room <strong>Overloads</strong> (+1 Collapse and +1 Threat to neighbors)!</p><br>
-    <p style="font-size:12px;border-top:1px solid var(--border);padding-top:8px;"><strong>Icon & Status Legend:</strong> 🔑 Key | 💾 Data | ⛨ Shield | 🔒 Locked | 🚧 Red Blast Door | ⚡OUT Brownout | 💥2 Fragile | 💀 Breached | 👾 Boss</p>
+    <p style="font-size:12px;border-top:1px solid var(--border);padding-top:8px;"><strong>Icon & Status Legend:</strong> 🔑 Key | 💾 Data | ⛨ Shield | 🔒 Locked | 🚧 Red Blast Door | ⚡OUT Brownout | 💥2 Fragile | 🚫 SEALED (1T) | 💀 Breached | 👾 Boss</p>
   `;
   document.getElementById("modal-overlay").classList.remove("hidden");
 };
