@@ -425,8 +425,10 @@ input, select {
 .room-token-badge.breached { border-color: #ef4444; color: #ef4444; background: rgba(69, 10, 10, 0.92); }
 .room-token-badge.fragile { border-color: #fb923c; color: #fed7aa; background: rgba(124, 45, 18, 0.92); }
 .room-token-badge.sealed { border-color: #f43f5e; color: #fecdd3; background: rgba(136, 19, 55, 0.92); }
+.room-token-badge.overloaded-warn { border-color: #f97316; color: #fed7aa; background: rgba(124, 45, 18, 0.92); }
 .room-token-badge.boss { border-color: #f43f5e; color: #ffe4e6; background: rgba(136, 19, 55, 0.92); font-size: 0.82rem; }
 .room-tile.breached-room { border-color: #7f1d1d; filter: grayscale(0.55); }
+.room-tile.overloaded-once { border-color: rgba(249, 115, 22, 0.8); box-shadow: inset 0 0 12px rgba(249, 115, 22, 0.28); }
 .room-tile.sealed-room { border-color: #f43f5e; box-shadow: inset 0 0 14px rgba(244, 63, 94, 0.45); opacity: 0.78; }
 
 .t-pip.on.alien { background: #4ade80; border-color: #bbf7d0; box-shadow: 0 0 7px #4ade80; }
@@ -632,3 +634,39 @@ input, select {
 }
 .modal-body { margin: 14px 0; font-size: 0.9rem; line-height: 1.5; color: #cbd5e1; }
 .modal-actions { display: flex; justify-content: flex-end; }
+
+.hot-deck-pill {
+  display: inline-block;
+  padding: 1px 5px;
+  margin: 1px 2px;
+  border-radius: 4px;
+  background: rgba(244, 63, 94, 0.16);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #fda4af;
+  cursor: pointer;
+}
+.hot-deck-pill:hover { background: rgba(251, 191, 36, 0.22); border-color: #fbbf24; color: #fde68a; }
+
+/* MOBILE & TABLET RESPONSIVE LAYOUT */
+@media (max-width: 960px) {
+  body { overflow-y: auto; }
+  .top-bar { flex-wrap: wrap; gap: 6px; padding: 8px 10px; height: auto; }
+  .arena {
+    grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
+  }
+  .center-panel { order: 1; min-height: 420px; }
+  .left-panel { order: 2; max-height: none; }
+  .right-panel { order: 3; max-height: none; }
+  .hand-bar { flex-wrap: wrap; gap: 6px; padding: 8px; }
+  .cards-row { flex-wrap: wrap; justify-content: center; }
+  .res-bar { flex-wrap: wrap; gap: 6px; }
+}
+@media (max-width: 600px) {
+  .station-grid { gap: 4px; padding: 6px; }
+  .room-tile { min-height: 82px; padding: 4px; }
+  .room-name { font-size: 0.68rem; }
+  .room-rule { font-size: 0.56rem; }
+  .hand-card { width: 108px; }
+}

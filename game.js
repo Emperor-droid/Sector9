@@ -1691,6 +1691,7 @@ function renderGame() {
     else if (adjSet.has(idx) || (G.turnPool.airlockJump && isEdgeRoom(idx))) tile.classList.add("adj-room");
     if (rm.threat >= limit - 1) tile.classList.add("danger");
     if (rm.breached) tile.classList.add("breached-room");
+    else if (rm.overloadedOnce) tile.classList.add("overloaded-once");
     if (G.sealedRoomIdx === idx) tile.classList.add("sealed-room");
     if ((G.brownoutIds || []).includes(rm.id)) tile.classList.add("brownout-room");
     if ((G.lastMovedRooms || []).includes(idx)) tile.classList.add("room-moved");
@@ -1708,6 +1709,7 @@ function renderGame() {
     const badges = [
       G.bossRoomIdx === idx ? `<span class="room-token-badge boss" title="The Stalker Boss! Spend 1 Clear to repel"><img class="pawn-avatar" src="assets/boss_stalker.jpg" alt="Boss" /> BOSS</span>` : "",
       rm.breached ? `<span class="room-token-badge breached" title="Breached: Offline & Unfixable">${SVG_ICONS.breached}</span>` : "",
+      (!rm.breached && rm.overloadedOnce) ? `<span class="room-token-badge overloaded-warn" title="Overloaded Once: Next Overload will Breach this room!">⚠1x</span>` : "",
       G.sealedRoomIdx === idx ? `<span class="room-token-badge sealed" title="Quarantine Seal: Unusable for 1 turn">🚫 SEALED</span>` : "",
       rm.fragile ? `<span class="room-token-badge fragile" title="Structural Fracture: Overload limit reduced to ${limit}">💥${limit}</span>` : "",
       (G.brownoutIds || []).includes(rm.id) ? `<span class="room-token-badge brownout" title="Reactor Brownout: Power Offline">⚡OUT</span>` : "",
@@ -1856,7 +1858,11 @@ function renderGame() {
 
   document.getElementById("threat-deck-count").textContent = `Threat: ${G.threatDeck.length}`;
   if (G.hotDeckCount > 0 && G.hotDeckNames?.length) {
-    escDiv.innerHTML += `<div style="margin-top:6px;font-size:0.72rem;color:#fb7185;">🔥 <strong>Hot Top Deck (${G.hotDeckCount}):</strong> ${G.hotDeckNames.slice(0, 6).join(", ")}</div>`;
+    const hotHtml = G.hotDeckNames.slice(0, 6).map(name => {
+      const rmObj = G.rooms.find(r => r.name === name);
+      return rmObj ? `<span class="hot-deck-pill" data-target-room="${rmObj.id}">${name}</span>` : `<span>${name}</span>`;
+    }).join(" ");
+    escDiv.innerHTML += `<div style="margin-top:6px;font-size:0.72rem;color:#fb7185;">🔥 <strong>Hot Top Deck (${G.hotDeckCount}):</strong> ${hotHtml}</div>`;
   }
   escDiv.querySelectorAll("[data-target-room]").forEach(btn => {
     const targetId = btn.getAttribute("data-target-room");
@@ -1884,7 +1890,7 @@ function renderGame() {
   document.getElementById("res-swap").textContent = G.turnPool.swap;
 
   const hasAllyInRange = G.players.some(o => o.idx !== me.idx && !o.escaped && (o.roomIdx === me.roomIdx || (me.role === "medic" && adjSet.has(o.roomIdx))));
-  document.getElementById("btn-passive").disabled = !isMyTurn || !["engineer", "hacker"].includes(me.role) || G.turnPool.passiveUsed;
+  document.getElementById("btn-passive").disabled = !isMyTurn || !["engineer", "hacker", "smuggler", "navigator"].includes(me.role) || G.turnPool.passiveUsed;
   document.getElementById("btn-assist").disabled = !isMyTurn || G.turnPool.assistUsed || me.hand.length === 0 || !hasAllyInRange;
   const stasisBtn = document.getElementById("btn-stasis");
   stasisBtn.disabled = !isMyTurn || G.stasisUsed || G.turnPool.energy < 3;
@@ -2274,7 +2280,7 @@ document.getElementById("btn-rules").onclick = () => {
     <p><strong>2. Click Rooms:</strong> Click an adjacent room to Move (or Swap). Click your current room to Clear Threat or place a Shield.</p><br>
     <p><strong>3. Buy Upgrades:</strong> Spend ⚡ Energy in the Station Market on the left.</p><br>
     <p><strong>4. End Turn:</strong> Draws 5 new cards and flips 1 Threat Card (2 in Act 2). At <strong>3 Threat</strong>, a room <strong>Overloads</strong> (+1 Collapse and +1 Threat to neighbors)!</p><br>
-    <p style="font-size:12px;border-top:1px solid var(--border);padding-top:8px;"><strong>Icon & Status Legend:</strong> 🔑 Key | 💾 Data | ⛨ Shield | 🔒 Locked | 🚧 Red Blast Door | ⚡OUT Brownout | 💥2 Fragile | 🚫 SEALED (1T) | 💀 Breached | 👾 Boss</p>
+    <p style="font-size:12px;border-top:1px solid var(--border);padding-top:8px;"><strong>Icon & Status Legend:</strong> 🔑 Key | 💾 Data | ⛨ Shield | 🔒 Locked | 🚧 Red Blast Door | ⚡OUT Brownout | 💥2 Fragile | ⚠1x Overloaded Once | 🚫 SEALED (1T) | 💀 Breached | 👾 Boss</p>
   `;
   document.getElementById("modal-overlay").classList.remove("hidden");
 };
