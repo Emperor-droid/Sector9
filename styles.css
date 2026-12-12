@@ -647,6 +647,23 @@ input, select {
 }
 .hot-deck-pill:hover { background: rgba(251, 191, 36, 0.22); border-color: #fbbf24; color: #fde68a; }
 
+.ui-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: 270px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.97);
+  border: 1px solid #38bdf8;
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  white-space: pre-line;
+}
+.ui-tooltip.hidden { display: none; }
+
 /* MOBILE & TABLET RESPONSIVE LAYOUT */
 @media (max-width: 960px) {
   body { overflow-y: auto; }

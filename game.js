@@ -20,6 +20,7 @@ const SVG_ICONS = {
 };
 
 let sfxEnabled = true;
+let tipsEnabled = true;
 let _audioCtx = null;
 function playSfx(kind) {
   if (!sfxEnabled) return;
@@ -136,9 +137,10 @@ function shuffle(arr) {
 
 function makeStarterDeck(roleKey) {
   const deck = [
-    ...Array(5).fill(null).map(() => ({ name: "Power Cell", starter: true, desc: "+1 Energy", art: "assets/card_0.jpg", effects: { energy: 1 } })),
+    ...Array(4).fill(null).map(() => ({ name: "Power Cell", starter: true, desc: "+1 Energy", art: "assets/card_0.jpg", effects: { energy: 1 } })),
     ...Array(2).fill(null).map(() => ({ name: "Patch Kit", starter: true, desc: "Clear 1 Threat", art: "assets/card_2.jpg", effects: { clear: 1 } })),
     ...Array(2).fill(null).map(() => ({ name: "Thruster", starter: true, desc: "Move 1 room", art: "assets/card_1.jpg", effects: { move: 1 } })),
+    { name: "Deflector", starter: true, desc: "Place 1 Shield", art: "assets/card_3.jpg", effects: { shield: 1 } },
     { ...ROLES[roleKey].sig }
   ];
   return shuffle(deck);
@@ -288,7 +290,8 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
   // Faction starting presence
   const nonBridge = state.rooms.filter(r => r.id !== "bridge");
   if (factionKey === "alien" && nonBridge.length > 0) {
-    const nest = nonBridge[Math.floor(Math.random() * nonBridge.length)];
+    const eggCands = nonBridge.filter(r => r.id !== "reactor");
+    const nest = eggCands[Math.floor(Math.random() * eggCands.length)];
     nest.egg = true;
     addLog(state, `Alien Swarm: A Xenomorph Egg spawned in ${nest.name}!`, "threat");
   } else if (factionKey === "aegis" && nonBridge.length > 0) {
@@ -310,7 +313,8 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
 
   // Calm initial threats scaled by player count (5 for 1-2P, 6 for 3P, 7 for 4P) + Lv4 extra threat
   const initCount = (pCount <= 2 ? 5 : (pCount === 4 ? 7 : 6)) + (advLevel >= 4 ? 1 : 0);
-  const setupRooms = shuffle(nonBridge).slice(0, initCount);
+  const setupPool = nonBridge.filter(r => !r.egg);
+  const setupRooms = shuffle(setupPool).slice(0, initCount);
   for (const sr of setupRooms) {
     sr.threat = 1;
     addLog(state, `Initial ${tTerm(state)} detected in ${sr.name}.`, "threat");
@@ -400,6 +404,21 @@ function getOverloadLimit(state, roomIdx) {
   if (room.egg) limit -= 1;
   if (room.fragile) limit -= 1;
   return Math.max(2, limit);
+}
+
+function getCardTooltip(card, state) {
+  const lines = [`${card.name} — ${fmtThreat(card.desc, state)}`];
+  if (card.blackMarket) lines.push("Black Market: High-power contraband with a hazard penalty.");
+  if (card.exhaust) lines.push("One-Shot Exhaust: Removed from the game after 1 use.");
+  if (card.starter) lines.push("Starter Card: Can be scrapped permanently in the Lab or via Scrapper.");
+  if (card.isClear) lines.push("Clear Card: Costs -1⚡ when bought in Armory (doesn't stack with Quartermaster).");
+  const fx = card.effects || {};
+  if (fx.repairFragile) lines.push("Repairs 💥2 Fragile back to normal Overload limit (3, or 4 next to Cryo).");
+  if (fx.splashClear) lines.push("Also clears 1 Threat, Egg, or Lock in a neighboring room.");
+  if (fx.topDeckNextBuy) lines.push("Your next Market buy this turn goes straight to the TOP of your Draw Pile.");
+  if (fx.reduceCollapse) lines.push("Reduces Station Collapse by 1.");
+  if (fx.jumpToAlly) lines.push("Teleports you to an ally's room (or +2 Move in Solo).");
+  return lines.join("\n");
 }
 
 function getMarketCardCost(state, player, card) {
@@ -628,6 +647,7 @@ function drawOneThreat(state) {
       const overloaded = new Set();
       let extra = "";
       if (state.faction === "alien" && rm.egg) {
+        rm.egg = false;
         const neighbors = getNeighbors(idx);
         const hatchTarget = neighbors[Math.floor(Math.random() * neighbors.length)];
         addLog(state, `Alien Egg in ${rm.name} HATCHED into ${state.rooms[hatchTarget].name}!`, "threat");
@@ -790,28 +810,41 @@ function swapRooms(state, idxA, idxB) {
 function triggerFracture(state) {
   state.act = 2;
   state.act2TriggerRound = state.round;
-  const allPossible = [
-    { key: "pods", name: "Escape Pod (Hangar)", roomId: "hangar" },
-    { key: "heist", name: "Data Uplink (Comms)", roomId: "comms" },
-    { key: "cryo", name: "Cryo Pod (Cryo Bay)", roomId: "cryo" },
-    { key: "shuttle", name: "Airlock Shuttle (Airlock)", roomId: "airlock" },
-    { key: "cure", name: "Bio-Cure (Lab)", roomId: "lab" }
+  for (const p of state.players) {
+    if (!p.escaped) drawCardsForPlayer(p, 2);
+  }
+  addLog(state, "🔥 ADRENALINE SURGE: Every crew member drew +2 cards for Act 2!", "act2");
+
+  const routeDefs = [
+    { key: "pods", label: "Escape Pod" },
+    { key: "heist", label: "Data Uplink" },
+    { key: "cryo", label: "Cryo Pod" },
+    { key: "shuttle", label: "Airlock Shuttle" },
+    { key: "cure", label: "Bio-Cure" }
   ];
   const needCount = state.players.length >= 4 ? 4 : 3;
-  const chosen = shuffle(allPossible).slice(0, needCount);
+  const chosenDefs = shuffle(routeDefs).slice(0, needCount);
+  const bayPool = shuffle(state.rooms.filter(r => !r.breached && r.id !== "reactor" && r.id !== "bridge"));
+  const fallbackPool = shuffle(state.rooms.filter(r => r.id !== "reactor" && r.id !== "bridge"));
   state.routes = {};
-  for (const r of chosen) state.routes[r.key] = { name: r.name, claimedBy: null };
+  chosenDefs.forEach((def, idx) => {
+    const bay = bayPool[idx] || fallbackPool[idx % fallbackPool.length];
+    state.routes[def.key] = { name: `${def.label} (${bay.name})`, roomId: bay.id, roomName: bay.name, claimedBy: null };
+  });
 
   const teamGoals = [
-    { id: "contain", name: "Total Containment", desc: "Have ALL non-breached rooms at 0 Threat & 0 Eggs + 1 Data collected (3+ Act 2 rounds)." },
-    { id: "shields", name: "Shield Grid", desc: "Have 6+ rooms Shielded at once & Reactor Core at 0 Threat (2+ Act 2 rounds)." },
-    { id: "sweep", name: "Station Sweep", desc: "Reduce total Threat across the station to ≤ 2 with 0 Eggs/Locks (2+ Act 2 rounds)." },
-    { id: "power", name: "Power Grid", desc: "Have Reactor Core, Bridge, Engines & Comms all at 0 Threat at once (2+ Act 2 rounds)." },
-    { id: "perimeter", name: "Perimeter Seal", desc: "Keep all outer-edge rooms at 0 Threat & 0 Eggs (2+ Act 2 rounds)." }
+    { id: "contain", minRounds: 3, name: "Total Containment", desc: "ALL non-breached rooms at 0 Threat & 0 Eggs + 1 Data collected (3+ Act 2 rds).", twist: "+1 Threat hits 2 random rooms!" },
+    { id: "shields", minRounds: 2, name: "Shield Grid", desc: "7+ rooms Shielded at once & Reactor Core at 0 Threat (2+ Act 2 rds).", twist: "1 random room cracks (💥2 Fragile)!" },
+    { id: "sweep", minRounds: 2, name: "Station Sweep", desc: "Total Threat ≤ 2 across station with 0 Eggs & 0 Locks (2+ Act 2 rds).", twist: "1 Escape Bay is Locked down!" },
+    { id: "power", minRounds: 2, name: "Power Grid Reboot", desc: "Reactor, Bridge, Engines & Comms at 0 Threat + 0 Blast Doors (2+ Act 2 rds).", twist: "1 Blast Door slams shut!" },
+    { id: "perimeter", minRounds: 2, name: "Perimeter Seal", desc: "All outer-edge rooms at 0 Threat & 0 Eggs + 1 Data collected (2+ Act 2 rds).", twist: "+1 Threat hits 2 outer-edge rooms!" },
+    { id: "meltdown", minRounds: 2, name: "Core Meltdown", desc: "Reactor Core & Engines both Shielded at 0 Threat + 1 Data collected (2+ Act 2 rds).", twist: "+1 Threat hits Reactor Core & Engines!" },
+    { id: "lifesupport", minRounds: 3, name: "Life Support Purge", desc: "Hydroponics & Medbay Shielded at 0 Threat + 0 Brownout rooms (3+ Act 2 rds).", twist: "+1 Threat hits Hydroponics & Medbay!" },
+    { id: "uplink", minRounds: 2, name: "Black Box Upload", desc: "Comms & Lab both at 0 Threat + 2+ total Data collected by crew (2+ Act 2 rds).", twist: "An extra Data Token spawns far away!" }
   ];
   state.teamGoal = teamGoals[Math.floor(Math.random() * teamGoals.length)];
 
-  addLog(state, `PROTOCOL FRACTURE! Routes: ${chosen.map(c => c.name).join(", ")} | Team Goal: ${state.teamGoal.name}!`, "act2");
+  addLog(state, `PROTOCOL FRACTURE! ${state.teamGoal.name} — ${state.teamGoal.twist}`, "act2");
 
   // Setup keycards (1 per player) + 3 Data Tokens
   const nonBridge = state.rooms.filter(r => r.id !== "bridge" && r.id !== "hangar" && r.id !== "airlock").map(r => r.id);
@@ -827,6 +860,49 @@ function triggerFracture(state) {
     return db - da;
   });
   for (let i = 0; i < 3; i++) sorted[i].dataToken = true;
+
+  // Apply Haunt Setup Twist
+  const tgId = state.teamGoal.id;
+  if (tgId === "contain") {
+    for (const r of shuffle(state.rooms.filter(x => !x.breached)).slice(0, 2)) {
+      addThreatToRoom(state, r.gridIdx, new Set());
+    }
+  } else if (tgId === "shields") {
+    const cands = state.rooms.filter(r => !r.breached && !r.fragile);
+    if (cands.length > 0) cands[Math.floor(Math.random() * cands.length)].fragile = true;
+  } else if (tgId === "sweep") {
+    const bayIds = Object.values(state.routes).map(r => r.roomId);
+    const bays = state.rooms.filter(r => !r.breached && bayIds.includes(r.id) && !r.locked);
+    if (bays.length > 0) bays[Math.floor(Math.random() * bays.length)].locked = true;
+  } else if (tgId === "power") {
+    const pairs = [];
+    for (let i = 0; i < state.rooms.length; i++) {
+      for (const n of getNeighbors(i)) {
+        if (i < n) {
+          const dk = doorKey(state.rooms[i].cellIdx, state.rooms[n].cellIdx);
+          if (!state.blastDoors.includes(dk)) pairs.push(dk);
+        }
+      }
+    }
+    if (pairs.length > 0) state.blastDoors.push(pairs[Math.floor(Math.random() * pairs.length)]);
+  } else if (tgId === "perimeter") {
+    for (const r of shuffle(state.rooms.filter((x, i) => !x.breached && isEdgeRoom(i))).slice(0, 2)) {
+      addThreatToRoom(state, r.gridIdx, new Set());
+    }
+  } else if (tgId === "meltdown") {
+    for (const id of ["reactor", "engines"]) {
+      const rm = state.rooms.find(r => r.id === id && !r.breached);
+      if (rm) addThreatToRoom(state, rm.gridIdx, new Set());
+    }
+  } else if (tgId === "lifesupport") {
+    for (const id of ["hydroponics", "medbay"]) {
+      const rm = state.rooms.find(r => r.id === id && !r.breached);
+      if (rm) addThreatToRoom(state, rm.gridIdx, new Set());
+    }
+  } else if (tgId === "uplink") {
+    const extra = sorted.find(r => !r.dataToken && !r.breached);
+    if (extra) extra.dataToken = true;
+  }
 }
 
 function drawCardsForPlayer(player, count) {
@@ -851,31 +927,45 @@ function checkWinLoss(state) {
   if (state.act === 1 && state.collapse >= state.act2Trigger) {
     state.collapse = state.act2Trigger;
     triggerFracture(state);
-    setBoardEvent(state, `PROTOCOL FRACTURE! (${state.act2Trigger}/${state.maxCollapse} Collapse)`, `Act 2: ${Object.values(state.routes).map(r => r.name).join(", ")} are open — or Stabilize all rooms to 0!`, true);
+    setBoardEvent(state, `PROTOCOL FRACTURE! ${state.teamGoal.name}`, `${state.teamGoal.twist} Escapes require 0-Threat Bay + Reactor < 2!`, true);
   }
-  const minRounds = state.teamGoal && state.teamGoal.id === "contain" ? 3 : 2;
+  const minRounds = (state.teamGoal && state.teamGoal.minRounds) ? state.teamGoal.minRounds : 2;
   if (state.act === 2 && state.teamGoal && !state.winner && state.round >= (state.act2TriggerRound || 0) + minRounds) {
     let teamWon = false;
+    const totalData = state.players.reduce((s, p) => s + (p.dataCollected || 0), 0);
     if (state.teamGoal.id === "contain") {
       const allZero = state.rooms.every(r => r.breached || (r.threat === 0 && !r.egg));
-      const hasData = state.players.some(p => p.dataCollected >= 1);
-      teamWon = allZero && hasData;
+      teamWon = allZero && totalData >= 1;
     } else if (state.teamGoal.id === "shields") {
       const reactor = state.rooms.find(r => r.id === "reactor");
       const shieldedCount = state.rooms.filter(r => !r.breached && r.shields > 0).length;
-      teamWon = shieldedCount >= 6 && reactor && !reactor.breached && reactor.threat === 0;
+      teamWon = shieldedCount >= 7 && reactor && !reactor.breached && reactor.threat === 0;
     } else if (state.teamGoal.id === "sweep") {
       const totalThreat = state.rooms.reduce((s, r) => s + (r.breached ? 0 : r.threat), 0);
       const anyEggLock = state.rooms.some(r => !r.breached && (r.egg || r.locked));
       teamWon = totalThreat <= 2 && !anyEggLock;
     } else if (state.teamGoal.id === "power") {
       const coreIds = ["reactor", "bridge", "engines", "comms"];
-      teamWon = coreIds.every(id => {
+      const coreOk = coreIds.every(id => {
         const rm = state.rooms.find(r => r.id === id);
         return rm && !rm.breached && rm.threat === 0;
       });
+      teamWon = coreOk && (state.blastDoors || []).length === 0;
     } else if (state.teamGoal.id === "perimeter") {
-      teamWon = state.rooms.every((r, idx) => !isEdgeRoom(idx) || r.breached || (r.threat === 0 && !r.egg));
+      const edgeOk = state.rooms.every((r, idx) => !isEdgeRoom(idx) || r.breached || (r.threat === 0 && !r.egg));
+      teamWon = edgeOk && totalData >= 1;
+    } else if (state.teamGoal.id === "meltdown") {
+      const rc = state.rooms.find(r => r.id === "reactor");
+      const en = state.rooms.find(r => r.id === "engines");
+      teamWon = rc && en && !rc.breached && !en.breached && rc.threat === 0 && en.threat === 0 && rc.shields > 0 && en.shields > 0 && totalData >= 1;
+    } else if (state.teamGoal.id === "lifesupport") {
+      const hy = state.rooms.find(r => r.id === "hydroponics");
+      const mb = state.rooms.find(r => r.id === "medbay");
+      teamWon = hy && mb && !hy.breached && !mb.breached && hy.threat === 0 && mb.threat === 0 && hy.shields > 0 && mb.shields > 0 && (state.brownoutIds || []).length === 0;
+    } else if (state.teamGoal.id === "uplink") {
+      const cm = state.rooms.find(r => r.id === "comms");
+      const lb = state.rooms.find(r => r.id === "lab");
+      teamWon = cm && lb && !cm.breached && !lb.breached && cm.threat === 0 && lb.threat === 0 && totalData >= 2;
     }
     if (teamWon) {
       state.winner = `TEAM VICTORY: ${state.teamGoal.name.toUpperCase()}!`;
@@ -1391,6 +1481,9 @@ function applyAction(state, seatIdx, action) {
     if (state.act !== 2 || p.escaped) return false;
     const room = state.rooms[p.roomIdx];
     const rts = state.routes;
+    const reactor = state.rooms.find(r => r.id === "reactor");
+    const reactorOffline = reactor && (reactor.breached || reactor.threat >= 2);
+    const baySafe = !room.breached && room.threat === 0 && !room.locked && room.gridIdx !== state.sealedRoomIdx && !reactorOffline;
 
     const finishEscapeTurn = () => {
       checkWinLoss(state);
@@ -1409,38 +1502,38 @@ function applyAction(state, seatIdx, action) {
       }
     };
 
-    if (action.route === "pods" && rts.pods && room.id === "hangar" && !room.breached && !rts.pods.claimedBy && p.keysFound.length >= 1 && pool.energy >= 4) {
+    if (action.route === "pods" && rts.pods && room.id === rts.pods.roomId && baySafe && !rts.pods.claimedBy && p.keysFound.length >= 1 && pool.energy >= 4) {
       rts.pods.claimedBy = p.name;
-      p.escaped = true; p.escapeMethod = "Escape Pod";
-      addLog(state, `${p.name} escaped in the Escape Pod!`, "act2");
+      p.escaped = true; p.escapeMethod = rts.pods.name;
+      addLog(state, `${p.name} escaped via ${rts.pods.name}!`, "act2");
       finishEscapeTurn();
       return true;
     }
-    if (action.route === "heist" && rts.heist && room.id === "comms" && !room.breached && !rts.heist.claimedBy && p.dataCollected >= 2 && pool.energy >= 3) {
+    if (action.route === "heist" && rts.heist && room.id === rts.heist.roomId && baySafe && !rts.heist.claimedBy && p.dataCollected >= 2 && pool.energy >= 3) {
       rts.heist.claimedBy = p.name;
-      p.escaped = true; p.escapeMethod = "Data Uplink";
-      addLog(state, `${p.name} transmitted the Black Box & escaped!`, "act2");
+      p.escaped = true; p.escapeMethod = rts.heist.name;
+      addLog(state, `${p.name} transmitted the Black Box at ${rts.heist.roomName} & escaped!`, "act2");
       finishEscapeTurn();
       return true;
     }
-    if (action.route === "cryo" && rts.cryo && room.id === "cryo" && !room.breached && !rts.cryo.claimedBy && pool.energy >= 6) {
+    if (action.route === "cryo" && rts.cryo && room.id === rts.cryo.roomId && baySafe && !rts.cryo.claimedBy && p.keysFound.length >= 1 && p.dataCollected >= 1 && pool.energy >= 4) {
       rts.cryo.claimedBy = p.name;
-      p.escaped = true; p.escapeMethod = "Cryo Pod";
-      addLog(state, `${p.name} sealed into the Cryo Pod & survived!`, "act2");
+      p.escaped = true; p.escapeMethod = rts.cryo.name;
+      addLog(state, `${p.name} escaped via ${rts.cryo.name}!`, "act2");
       finishEscapeTurn();
       return true;
     }
-    if (action.route === "shuttle" && rts.shuttle && room.id === "airlock" && !room.breached && !rts.shuttle.claimedBy && p.keysFound.length >= 1 && pool.energy >= 4) {
+    if (action.route === "shuttle" && rts.shuttle && room.id === rts.shuttle.roomId && baySafe && !rts.shuttle.claimedBy && p.keysFound.length >= 1 && pool.energy >= 4) {
       rts.shuttle.claimedBy = p.name;
-      p.escaped = true; p.escapeMethod = "Airlock Shuttle";
-      addLog(state, `${p.name} launched the Airlock Shuttle & escaped!`, "act2");
+      p.escaped = true; p.escapeMethod = rts.shuttle.name;
+      addLog(state, `${p.name} escaped via ${rts.shuttle.name}!`, "act2");
       finishEscapeTurn();
       return true;
     }
-    if (action.route === "cure" && rts.cure && room.id === "lab" && !room.breached && !rts.cure.claimedBy && p.dataCollected >= 1 && pool.energy >= 4) {
+    if (action.route === "cure" && rts.cure && room.id === rts.cure.roomId && baySafe && !rts.cure.claimedBy && p.dataCollected >= 1 && pool.energy >= 4) {
       rts.cure.claimedBy = p.name;
-      p.escaped = true; p.escapeMethod = "Bio-Cure Shuttle";
-      addLog(state, `${p.name} synthesized the Bio-Cure & escaped!`, "act2");
+      p.escaped = true; p.escapeMethod = rts.cure.name;
+      addLog(state, `${p.name} synthesized the Bio-Cure at ${rts.cure.roomName} & escaped!`, "act2");
       finishEscapeTurn();
       return true;
     }
@@ -1488,8 +1581,8 @@ function applyAction(state, seatIdx, action) {
 
   if (action.type === "emergencyStasis") {
     if (state.stasisUsed || pool.energy < 3) return false;
-    const critical = ["reactor", "hangar", "comms", "cryo"];
-    if (state.routes.shuttle) critical.push("airlock");
+    const routeRoomIds = Object.values(state.routes || {}).map(r => r.roomId).filter(Boolean);
+    const critical = ["reactor", "hangar", "comms", "cryo", ...routeRoomIds];
     const candidates = state.rooms.filter(r => !r.breached && !critical.includes(r.id));
     if (candidates.length === 0) return false;
     pool.energy -= 3;
@@ -1625,7 +1718,7 @@ function renderGame() {
 
   const fBadge = document.getElementById("faction-badge");
   fBadge.textContent = `${FACTIONS[G.faction].name} (Lv ${G.advLevel || 1})`;
-  fBadge.title = FACTIONS[G.faction].rule;
+  fBadge.setAttribute("data-tip", `${FACTIONS[G.faction].name} (Level ${G.advLevel || 1}):\n${FACTIONS[G.faction].rule}`);
 
   const pips = document.getElementById("collapse-pips");
   pips.innerHTML = "";
@@ -1646,6 +1739,7 @@ function renderGame() {
     const cost = getMarketCardCost(G, me, c);
     const el = document.createElement("div");
     el.className = "market-item" + (c.blackMarket ? " black-market" : "");
+    el.setAttribute("data-tip", getCardTooltip(c, G));
     el.innerHTML = `
       <img src="${c.art}" alt="${c.name}" />
       <div>${c.blackMarket ? `<span class="bm-tag">Black Market</span>` : (c.exhaust ? `<span class="exhaust-tag">One-Shot Exhaust</span>` : "")}<h4>${c.name}</h4><p>${fmtThreat(c.desc)}</p></div>
@@ -1707,17 +1801,17 @@ function renderGame() {
     }
 
     const badges = [
-      G.bossRoomIdx === idx ? `<span class="room-token-badge boss" title="The Stalker Boss! Spend 1 Clear to repel"><img class="pawn-avatar" src="assets/boss_stalker.jpg" alt="Boss" /> BOSS</span>` : "",
-      rm.breached ? `<span class="room-token-badge breached" title="Breached: Offline & Unfixable">${SVG_ICONS.breached}</span>` : "",
-      (!rm.breached && rm.overloadedOnce) ? `<span class="room-token-badge overloaded-warn" title="Overloaded Once: Next Overload will Breach this room!">⚠1x</span>` : "",
-      G.sealedRoomIdx === idx ? `<span class="room-token-badge sealed" title="Quarantine Seal: Unusable for 1 turn">🚫 SEALED</span>` : "",
-      rm.fragile ? `<span class="room-token-badge fragile" title="Structural Fracture: Overload limit reduced to ${limit}">💥${limit}</span>` : "",
-      (G.brownoutIds || []).includes(rm.id) ? `<span class="room-token-badge brownout" title="Reactor Brownout: Power Offline">⚡OUT</span>` : "",
-      rm.shields > 0 ? `<span class="room-token-badge shield" title="Shields">${SVG_ICONS.shield}${rm.shields}</span>` : "",
-      rm.egg ? `<span class="room-token-badge egg" title="Alien Egg">${SVG_ICONS.egg}</span>` : "",
-      rm.locked ? `<span class="room-token-badge lock" title="Locked">${SVG_ICONS.lock}</span>` : "",
-      rm.dataToken ? `<span class="room-token-badge data" title="Data Token — Needed for Comms Uplink or Lab Bio-Cure">${SVG_ICONS.data} DATA</span>` : "",
-      (G.act === 2 && me.keycards.includes(rm.id) && !me.keysFound.includes(rm.id)) ? `<span class="room-token-badge keycard" title="Your Keycard — Enter this room to collect for Hangar Pod or Airlock Shuttle">🔑 KEY</span>` : ""
+      G.bossRoomIdx === idx ? `<span class="room-token-badge boss" data-tip="The Stalker Boss! Spend 1 Clear in its room to push it back."><img class="pawn-avatar" src="assets/boss_stalker.jpg" alt="Boss" /> BOSS</span>` : "",
+      rm.breached ? `<span class="room-token-badge breached" data-tip="Breached: Permanently offline & unfixable. Future hits spill directly into +1 Collapse!">${SVG_ICONS.breached}</span>` : "",
+      (!rm.breached && rm.overloadedOnce) ? `<span class="room-token-badge overloaded-warn" data-tip="Overloaded Once: Next Overload will permanently Breach this room!">⚠1x</span>` : "",
+      G.sealedRoomIdx === idx ? `<span class="room-token-badge sealed" data-tip="Quarantine Seal: Unusable & blocked for this turn (reopens next turn).">🚫 SEALED</span>` : "",
+      rm.fragile ? `<span class="room-token-badge fragile" data-tip="Structural Fracture: Overload limit reduced to ${limit} (repair with Hull Reinforcer).">💥${limit}</span>` : "",
+      (G.brownoutIds || []).includes(rm.id) ? `<span class="room-token-badge brownout" data-tip="Reactor Brownout: Room action offline until Reactor Core drops below 2 Threat.">⚡OUT</span>` : "",
+      rm.shields > 0 ? `<span class="room-token-badge shield" data-tip="Shields (${rm.shields}): Blocks 1 Threat per Shield. 3+ Shields short-circuit a neighbor!">${SVG_ICONS.shield}${rm.shields}</span>` : "",
+      rm.egg ? `<span class="room-token-badge egg" data-tip="Alien Egg: Room Overloads at 2. Spend 1 Clear to destroy before Infestation hatches it!">${SVG_ICONS.egg}</span>` : "",
+      rm.locked ? `<span class="room-token-badge lock" data-tip="Locked: Costs 2 Move to enter, or spend 1 Clear to unlock.">${SVG_ICONS.lock}</span>` : "",
+      rm.dataToken ? `<span class="room-token-badge data" data-tip="Data Token: Spend 1 Clear in this room to collect for Act 2 Escapes & Goals.">${SVG_ICONS.data} DATA</span>` : "",
+      (G.act === 2 && me.keycards.includes(rm.id) && !me.keysFound.includes(rm.id)) ? `<span class="room-token-badge keycard" data-tip="Your Keycard: Move into this room to collect for Act 2 Escapes.">🔑 KEY</span>` : ""
     ].filter(Boolean).join("");
 
     const rRow = Math.floor(cell / 6), rCol = cell % 6;
@@ -1783,21 +1877,23 @@ function renderGame() {
 
     const sacMin = G.maxCollapse - 3, sacMax = G.maxCollapse - 1;
     let routeLines = "";
-    if (rts.pods) routeLines += `🚀 <strong>Hangar Pod</strong> (🔑1 + 4⚡): ${statusOf(rts.pods, findRm("hangar"))}<br>`;
-    if (rts.heist) routeLines += `📡 <strong>Comms Uplink</strong> (💾2 + 3⚡): ${statusOf(rts.heist, findRm("comms"))}<br>`;
-    if (rts.cryo) routeLines += `❄️ <strong>Cryo Pod</strong> (6⚡): ${statusOf(rts.cryo, findRm("cryo"))}<br>`;
-    if (rts.shuttle) routeLines += `🛸 <strong>Airlock Shuttle</strong> (🔑1 + 4⚡): ${statusOf(rts.shuttle, findRm("airlock"))}<br>`;
-    if (rts.cure) routeLines += `🧬 <strong>Lab Bio-Cure</strong> (💾1 + 4⚡): ${statusOf(rts.cure, findRm("lab"))}<br>`;
+    if (rts.pods) routeLines += `🚀 <strong>${rts.pods.roomName}</strong> (🔑1 + 4⚡): ${statusOf(rts.pods, findRm(rts.pods.roomId))}<br>`;
+    if (rts.heist) routeLines += `📡 <strong>${rts.heist.roomName}</strong> (💾2 + 3⚡): ${statusOf(rts.heist, findRm(rts.heist.roomId))}<br>`;
+    if (rts.cryo) routeLines += `❄️ <strong>${rts.cryo.roomName}</strong> (🔑1 + 💾1 + 4⚡): ${statusOf(rts.cryo, findRm(rts.cryo.roomId))}<br>`;
+    if (rts.shuttle) routeLines += `🛸 <strong>${rts.shuttle.roomName}</strong> (🔑1 + 4⚡): ${statusOf(rts.shuttle, findRm(rts.shuttle.roomId))}<br>`;
+    if (rts.cure) routeLines += `🧬 <strong>${rts.cure.roomName}</strong> (💾1 + 4⚡): ${statusOf(rts.cure, findRm(rts.cure.roomId))}<br>`;
 
     const tg = G.teamGoal;
     let tgProg = "";
+    const totalData = G.players.reduce((s, p) => s + (p.dataCollected || 0), 0);
     if (tg) {
       if (tg.id === "contain") {
-        const zeroCount = G.rooms.filter(r => !r.breached && r.threat === 0).length;
-        tgProg = `${zeroCount}/12 rooms at 0`;
+        const cleanCount = G.rooms.filter(r => !r.breached && r.threat === 0 && !r.egg).length;
+        const needClean = G.rooms.filter(r => !r.breached).length;
+        tgProg = `${cleanCount}/${needClean} clean, ${totalData}/1 Data`;
       } else if (tg.id === "shields") {
         const sc = G.rooms.filter(r => !r.breached && r.shields > 0).length;
-        tgProg = `${sc}/6 Shielded`;
+        tgProg = `${sc}/7 Shielded`;
       } else if (tg.id === "sweep") {
         const tot = G.rooms.reduce((s, r) => s + (r.breached ? 0 : r.threat), 0);
         tgProg = `${tot} total ${tTerm()} (need ≤2)`;
@@ -1806,24 +1902,46 @@ function renderGame() {
           const rm = G.rooms.find(r => r.id === id);
           return rm && !rm.breached && rm.threat === 0;
         }).length;
-        tgProg = `${ok}/4 Core rooms at 0`;
+        tgProg = `${ok}/4 Core, ${(G.blastDoors || []).length} Doors`;
       } else if (tg.id === "perimeter") {
         const bad = G.rooms.filter((r, i) => isEdgeRoom(i) && !r.breached && (r.threat > 0 || r.egg)).length;
-        tgProg = `${bad} edge rooms left`;
+        tgProg = `${bad} edge left, ${totalData}/1 Data`;
+      } else if (tg.id === "meltdown") {
+        const ok = ["reactor", "engines"].filter(id => {
+          const rm = G.rooms.find(r => r.id === id);
+          return rm && !rm.breached && rm.threat === 0 && rm.shields > 0;
+        }).length;
+        tgProg = `${ok}/2 Shielded+0, ${totalData}/1 Data`;
+      } else if (tg.id === "lifesupport") {
+        const ok = ["hydroponics", "medbay"].filter(id => {
+          const rm = G.rooms.find(r => r.id === id);
+          return rm && !rm.breached && rm.threat === 0 && rm.shields > 0;
+        }).length;
+        tgProg = `${ok}/2 Shielded+0, ${(G.brownoutIds || []).length} Brownout`;
+      } else if (tg.id === "uplink") {
+        const ok = ["comms", "lab"].filter(id => {
+          const rm = G.rooms.find(r => r.id === id);
+          return rm && !rm.breached && rm.threat === 0;
+        }).length;
+        tgProg = `${ok}/2 at 0, ${totalData}/2 Data`;
       }
     }
-    const needRds = tg && tg.id === "contain" ? 3 : 2;
+    const needRds = (tg && tg.minRounds) ? tg.minRounds : 2;
     const act2Rounds = Math.min(needRds, G.round - (G.act2TriggerRound || 0));
-    sDesc.innerHTML = `<strong>Escape Routes (1 slot each):</strong><br>${routeLines}
+    const reactorRm = findRm("reactor");
+    const reactorOff = reactorRm && (reactorRm.breached || reactorRm.threat >= 2);
+    sDesc.innerHTML = `<strong>Escape Routes (1 slot each, Bay=0 ${tTerm()} &amp; Reactor &lt;2):</strong><br>${routeLines}
+      ${reactorOff ? `<span style="color:#fb7185;">⚠️ Reactor Brownout: All Escape Bays offline until Reactor &lt; 2!</span><br>` : ""}
       💥 <strong>Sacrifice (Collapse ${sacMin}–${sacMax}):</strong> 0-${tTerm()} Reactor + 4⚡<br>
-      🛡️ <strong>Team Win (${tg ? tg.name : "Stabilize"}):</strong> ${tg ? fmtThreat(tg.desc) : ""} <em>(${tgProg} | Act 2 Rd ${act2Rounds}/${needRds})</em>`;
+      🛡️ <strong>${tg ? tg.name : "Stabilize"}:</strong> ${tg ? fmtThreat(tg.desc) : ""} <em>(${tgProg} | Act 2 Rd ${act2Rounds}/${needRds})</em>`;
 
     const myRoom = G.rooms[me.roomIdx];
-    const canPods = rts.pods && isMyTurn && !me.escaped && myRoom.id === "hangar" && !myRoom.breached && !rts.pods.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
-    const canHeist = rts.heist && isMyTurn && !me.escaped && myRoom.id === "comms" && !myRoom.breached && !rts.heist.claimedBy && me.dataCollected >= 2 && G.turnPool.energy >= 3;
-    const canCryo = rts.cryo && isMyTurn && !me.escaped && myRoom.id === "cryo" && !myRoom.breached && !rts.cryo.claimedBy && G.turnPool.energy >= 6;
-    const canShuttle = rts.shuttle && isMyTurn && !me.escaped && myRoom.id === "airlock" && !myRoom.breached && !rts.shuttle.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
-    const canCure = rts.cure && isMyTurn && !me.escaped && myRoom.id === "lab" && !myRoom.breached && !rts.cure.claimedBy && me.dataCollected >= 1 && G.turnPool.energy >= 4;
+    const baySafe = !myRoom.breached && myRoom.threat === 0 && !myRoom.locked && myRoom.gridIdx !== G.sealedRoomIdx && !reactorOff;
+    const canPods = rts.pods && isMyTurn && !me.escaped && myRoom.id === rts.pods.roomId && baySafe && !rts.pods.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
+    const canHeist = rts.heist && isMyTurn && !me.escaped && myRoom.id === rts.heist.roomId && baySafe && !rts.heist.claimedBy && me.dataCollected >= 2 && G.turnPool.energy >= 3;
+    const canCryo = rts.cryo && isMyTurn && !me.escaped && myRoom.id === rts.cryo.roomId && baySafe && !rts.cryo.claimedBy && me.keysFound.length >= 1 && me.dataCollected >= 1 && G.turnPool.energy >= 4;
+    const canShuttle = rts.shuttle && isMyTurn && !me.escaped && myRoom.id === rts.shuttle.roomId && baySafe && !rts.shuttle.claimedBy && me.keysFound.length >= 1 && G.turnPool.energy >= 4;
+    const canCure = rts.cure && isMyTurn && !me.escaped && myRoom.id === rts.cure.roomId && baySafe && !rts.cure.claimedBy && me.dataCollected >= 1 && G.turnPool.energy >= 4;
     const canSac = isMyTurn && !me.escaped && myRoom.id === "reactor" && !myRoom.breached && myRoom.threat === 0 && G.collapse >= sacMin && G.collapse <= sacMax && G.turnPool.energy >= 4;
 
     const keyNames = me.keycards.map(k => {
@@ -1833,11 +1951,11 @@ function renderGame() {
     }).join(", ");
     escDiv.innerHTML = `<strong>Your Key:</strong> ${keyNames} | <strong>💾 Data:</strong> ${me.dataCollected}/2<br>
       <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
-        ${rts.pods ? `<button class="btn small accent" data-target-room="hangar" onclick="sendAction({type:'attemptEscape',route:'pods'})" ${canPods ? "" : "disabled"}>🚀 Pod (4⚡)</button>` : ""}
-        ${rts.heist ? `<button class="btn small accent" data-target-room="comms" onclick="sendAction({type:'attemptEscape',route:'heist'})" ${canHeist ? "" : "disabled"}>📡 Uplink (3⚡)</button>` : ""}
-        ${rts.cryo ? `<button class="btn small accent" data-target-room="cryo" onclick="sendAction({type:'attemptEscape',route:'cryo'})" ${canCryo ? "" : "disabled"}>❄️ Cryo (6⚡)</button>` : ""}
-        ${rts.shuttle ? `<button class="btn small accent" data-target-room="airlock" onclick="sendAction({type:'attemptEscape',route:'shuttle'})" ${canShuttle ? "" : "disabled"}>🛸 Shuttle (4⚡)</button>` : ""}
-        ${rts.cure ? `<button class="btn small accent" data-target-room="lab" onclick="sendAction({type:'attemptEscape',route:'cure'})" ${canCure ? "" : "disabled"}>🧬 Cure (4⚡)</button>` : ""}
+        ${rts.pods ? `<button class="btn small accent" data-target-room="${rts.pods.roomId}" onclick="sendAction({type:'attemptEscape',route:'pods'})" ${canPods ? "" : "disabled"}>🚀 Pod (4⚡)</button>` : ""}
+        ${rts.heist ? `<button class="btn small accent" data-target-room="${rts.heist.roomId}" onclick="sendAction({type:'attemptEscape',route:'heist'})" ${canHeist ? "" : "disabled"}>📡 Uplink (3⚡)</button>` : ""}
+        ${rts.cryo ? `<button class="btn small accent" data-target-room="${rts.cryo.roomId}" onclick="sendAction({type:'attemptEscape',route:'cryo'})" ${canCryo ? "" : "disabled"}>❄️ Cryo (4⚡)</button>` : ""}
+        ${rts.shuttle ? `<button class="btn small accent" data-target-room="${rts.shuttle.roomId}" onclick="sendAction({type:'attemptEscape',route:'shuttle'})" ${canShuttle ? "" : "disabled"}>🛸 Shuttle (4⚡)</button>` : ""}
+        ${rts.cure ? `<button class="btn small accent" data-target-room="${rts.cure.roomId}" onclick="sendAction({type:'attemptEscape',route:'cure'})" ${canCure ? "" : "disabled"}>🧬 Cure (4⚡)</button>` : ""}
         <button class="btn small danger" data-target-room="reactor" onclick="sendAction({type:'attemptEscape',route:'sacrifice'})" ${canSac ? "" : "disabled"}>💥 Sacrifice (4⚡)</button>
       </div>`;
   }
@@ -1905,6 +2023,7 @@ function renderGame() {
   me.hand.forEach((c, idx) => {
     const cardEl = document.createElement("div");
     cardEl.className = "hand-card" + (c.blackMarket ? " black-market" : "");
+    cardEl.setAttribute("data-tip", getCardTooltip(c, G));
     cardEl.innerHTML = `
       <img src="${c.art}" alt="${c.name}" />
       <div class="hand-card-body">
@@ -2135,6 +2254,11 @@ document.getElementById("btn-sound").onclick = () => {
   sfxEnabled = !sfxEnabled;
   document.getElementById("btn-sound").textContent = sfxEnabled ? "🔊 SFX" : "🔇 Muted";
 };
+document.getElementById("btn-tips").onclick = () => {
+  tipsEnabled = !tipsEnabled;
+  document.getElementById("btn-tips").textContent = tipsEnabled ? "💬 Tips: ON" : "💬 Tips: OFF";
+  if (!tipsEnabled) document.getElementById("ui-tooltip")?.classList.add("hidden");
+};
 
 function openCardPicker(title, filterFn, onPick) {
   if (!G) return;
@@ -2246,10 +2370,20 @@ document.getElementById("btn-restart").onclick = () => {
   const opts = Object.keys(FACTIONS).map(k =>
     `<option value="${k}" ${G.faction === k ? "selected" : ""}>${FACTIONS[k].name}</option>`
   ).join("");
-  document.getElementById("modal-title").textContent = "Restart Mission — Choose Adversary";
+  const roleSelects = G.players.map((pl, i) => {
+    const rOpts = Object.keys(ROLES).map(rk =>
+      `<option value="${rk}" ${pl.role === rk ? "selected" : ""}>${ROLES[rk].name} — ${ROLES[rk].passive}</option>`
+    ).join("");
+    return `<label style="display:block;font-size:0.78rem;color:#94a3b8;margin-top:6px;">${pl.name} Character</label>
+      <select class="restart-role-select" data-seat="${i}">${rOpts}</select>`;
+  }).join("");
+  document.getElementById("modal-title").textContent = "Restart Mission — Setup";
   document.getElementById("modal-body").innerHTML = `
-    <p style="margin-bottom:8px;">Keep the same Adversary &amp; Level or switch:</p>
+    <p style="margin-bottom:8px;">Switch Character, Adversary, or Level:</p>
+    ${roleSelects}
+    <label style="display:block;font-size:0.78rem;color:#94a3b8;margin-top:6px;">Adversary</label>
     <select id="restart-faction-select">${opts}</select>
+    <label style="display:block;font-size:0.78rem;color:#94a3b8;margin-top:6px;">Difficulty Level</label>
     <select id="restart-level-select">
       <option value="1" ${(G.advLevel||1)===1?"selected":""}>Level 1 — Standard (Core Rules)</option>
       <option value="2" ${(G.advLevel||1)===2?"selected":""}>Level 2 — Zero-G Drift (2 edge rooms swap every round)</option>
@@ -2257,13 +2391,16 @@ document.getElementById("btn-restart").onclick = () => {
       <option value="4" ${(G.advLevel||1)===4?"selected":""}>Level 4 — Volatile Hull (Lv 3 + 1 Fragile room + 1 extra Threat)</option>
       <option value="5" ${(G.advLevel||1)===5?"selected":""}>Level 5 — Blackout Protocol (Lv 4 + Reactor starts at 1 + 2 Blast Doors)</option>
     </select>
-    <button id="btn-confirm-restart" class="btn primary" style="width:100%;margin-top:6px;">Start New Mission</button>
+    <button id="btn-confirm-restart" class="btn primary" style="width:100%;margin-top:10px;">Start New Mission</button>
   `;
   document.getElementById("modal-overlay").classList.remove("hidden");
   document.getElementById("btn-confirm-restart").onclick = () => {
     const chosenFaction = document.getElementById("restart-faction-select").value;
     const chosenLevel = parseInt(document.getElementById("restart-level-select").value, 10);
-    const playersInfo = G.players.map(p => ({ peerId: p.peerId, name: p.name, role: p.role }));
+    const playersInfo = G.players.map((p, i) => {
+      const sel = document.querySelector(`.restart-role-select[data-seat="${i}"]`);
+      return { peerId: p.peerId, name: p.name, role: sel ? sel.value : p.role };
+    });
     window._seenEventIds = new Set();
     window._eventQueue = [];
     G = createInitialGameState(playersInfo, chosenFaction, chosenLevel);
@@ -2291,3 +2428,42 @@ document.getElementById("btn-close-modal").onclick = () => {
   }
   document.getElementById("modal-overlay").classList.add("hidden");
 };
+
+// Instant Floating Tooltip for [data-tip] elements
+(() => {
+  const tipEl = document.createElement("div");
+  tipEl.id = "ui-tooltip";
+  tipEl.className = "ui-tooltip hidden";
+  document.body.appendChild(tipEl);
+
+  const positionTip = (e) => {
+    const pad = 12;
+    const rect = tipEl.getBoundingClientRect();
+    let x = e.clientX + 14;
+    let y = e.clientY + 14;
+    if (x + rect.width + pad > window.innerWidth) x = Math.max(pad, e.clientX - rect.width - 10);
+    if (y + rect.height + pad > window.innerHeight) y = Math.max(pad, e.clientY - rect.height - 10);
+    tipEl.style.left = `${x}px`;
+    tipEl.style.top = `${y}px`;
+  };
+
+  document.addEventListener("mouseover", (e) => {
+    if (!tipsEnabled) return;
+    const target = e.target.closest("[data-tip]");
+    if (!target) return;
+    const msg = target.getAttribute("data-tip");
+    if (!msg) return;
+    tipEl.textContent = msg;
+    tipEl.classList.remove("hidden");
+    positionTip(e);
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!tipEl.classList.contains("hidden")) positionTip(e);
+  });
+  document.addEventListener("mouseout", (e) => {
+    const target = e.target.closest("[data-tip]");
+    if (target && (!e.relatedTarget || !target.contains(e.relatedTarget))) {
+      tipEl.classList.add("hidden");
+    }
+  });
+})();

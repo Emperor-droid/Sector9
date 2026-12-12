@@ -111,6 +111,7 @@
       <div class="top-right">
         <span id="turn-indicator" class="turn-pill">Turn: Player 1</span>
         <button id="btn-sound" class="btn small" title="Toggle Sound Effects">🔊 SFX</button>
+        <button id="btn-tips" class="btn small" title="Toggle Hover Tooltips">💬 Tips: ON</button>
         <button id="btn-restart" class="btn small accent">Restart</button>
         <button id="btn-rules" class="btn small">Rules</button>
       </div>
@@ -159,27 +160,27 @@
           <span id="my-passive-text" class="passive-tip"></span>
         </div>
         <div class="resource-pool">
-          <div class="res-pill energy">⚡ <span id="res-energy">0</span> Energy</div>
-          <div class="res-pill move">➤ <span id="res-move">0</span> Move</div>
-          <div class="res-pill clear">⌖ <span id="res-clear">0</span> Clear</div>
-          <div class="res-pill shield">⛨ <span id="res-shield">0</span> Shield</div>
-          <div class="res-pill swap">⇄ <span id="res-swap">0</span> Swap</div>
+          <div class="res-pill energy" data-tip="Energy (⚡): Spend in the Station Market (left) or on Energy room powers (Medbay, Hydroponics, Lab, Engines, Stasis).">⚡ <span id="res-energy">0</span> Energy</div>
+          <div class="res-pill move" data-tip="Move (➤): Click an adjacent room to move there (Locked rooms cost 2 Move).">➤ <span id="res-move">0</span> Move</div>
+          <div class="res-pill clear" data-tip="Clear (⌖): Click your current room to remove 1 Threat, Egg, Lock, Data Token, Repel Boss, or open a Blast Door.">⌖ <span id="res-clear">0</span> Clear</div>
+          <div class="res-pill shield" data-tip="Shield (⛨): Click your current room to place 1 Shield (blocks 1 Threat; 3+ Shields short-circuit a neighbor!).">⛨ <span id="res-shield">0</span> Shield</div>
+          <div class="res-pill swap" data-tip="Swap (⇄): Click an adjacent room or an empty 'SHIFT HERE' cell to rearrange the station.">⇄ <span id="res-swap">0</span> Swap</div>
         </div>
         <div class="turn-controls">
-          <button id="btn-passive" class="btn small accent">Use Role Power</button>
-          <button id="btn-assist" class="btn small">Assist Ally</button>
-          <button id="btn-stasis" class="btn small" title="Once per game: Spend 3⚡ and permanently Breach 1 random non-critical room to skip the enemy turn!">🛑 Stasis (3⚡+💀)</button>
+          <button id="btn-passive" class="btn small accent" data-tip="Use your Role's once-per-turn active ability.">Use Role Power</button>
+          <button id="btn-assist" class="btn small" data-tip="Once per turn: Give 1 card from your hand to an ally in the same room (or 1 room away for Medic).">Assist Ally</button>
+          <button id="btn-stasis" class="btn small" data-tip="Once per game: Spend 3⚡ and permanently Breach 1 random non-critical room to skip the enemy Threat draw this turn.">🛑 Stasis (3⚡+💀)</button>
           <button id="btn-end-turn" class="btn danger">End Turn</button>
         </div>
       </div>
 
       <div class="hand-row">
-        <div class="pile-box draw-pile" title="Your Draw Pile">
+        <div class="pile-box draw-pile" data-tip="Draw Pile: Cards you will draw at the end of your turn (reshuffles Discard when empty).">
           <div class="pile-label">DRAW</div>
           <div id="draw-pile-count" class="pile-count">5</div>
         </div>
         <div id="hand-cards" class="hand-cards"></div>
-        <div class="pile-box discard-pile" title="Your Discard Pile">
+        <div class="pile-box discard-pile" data-tip="Discard Pile: Played & unplayed cards go here at end of turn.">
           <div class="pile-label">DISCARD</div>
           <div id="discard-pile-count" class="pile-count">0</div>
         </div>
