@@ -196,7 +196,8 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     dataToken: false,
     overloadedOnce: false,
     breached: false,
-    fragile: false
+    fragile: false,
+    hauntAnchor: false
   }));
 
   const bridgeIdx = rooms.findIndex(r => r.id === "bridge");
@@ -811,9 +812,13 @@ function triggerFracture(state) {
   state.act = 2;
   state.act2TriggerRound = state.round;
   for (const p of state.players) {
-    if (!p.escaped) drawCardsForPlayer(p, 2);
+    if (!p.escaped) {
+      drawCardsForPlayer(p, 2);
+      state.rooms[p.roomIdx].hauntAnchor = true;
+    }
   }
-  addLog(state, "🔥 ADRENALINE SURGE: Every crew member drew +2 cards for Act 2!", "act2");
+  const anchorNames = state.rooms.filter(r => r.hauntAnchor).map(r => r.name).join(", ");
+  addLog(state, `🔥 ADRENALINE SURGE: Every crew member drew +2 cards! ⚓ Anchor(s): ${anchorNames} (must be 0 ${tTerm(state)} for Team Win).`, "act2");
 
   const routeDefs = [
     { key: "pods", label: "Escape Pod" },
@@ -824,7 +829,7 @@ function triggerFracture(state) {
   ];
   const needCount = Math.min(routeDefs.length, state.players.length);
   const chosenDefs = shuffle(routeDefs).slice(0, needCount);
-  const bayPool = shuffle(state.rooms.filter(r => !r.breached && r.id !== "reactor" && r.id !== "bridge"));
+  const bayPool = shuffle(state.rooms.filter(r => !r.breached && !r.hauntAnchor && r.id !== "reactor" && r.id !== "bridge"));
   const fallbackPool = shuffle(state.rooms.filter(r => r.id !== "reactor" && r.id !== "bridge"));
   state.routes = {};
   chosenDefs.forEach((def, idx) => {
@@ -1028,7 +1033,8 @@ function checkWinLoss(state) {
         });
       }
     }
-    if (teamWon) {
+    const anchorsOk = state.rooms.every(r => !r.hauntAnchor || r.breached || r.threat === 0);
+    if (teamWon && anchorsOk) {
       state.winner = `TEAM VICTORY: ${state.teamGoal.name.toUpperCase()}!`;
       addLog(state, `TEAM VICTORY (${state.teamGoal.name})! The crew saved Sector Nine together!`, "act2");
       return;
@@ -1872,7 +1878,8 @@ function renderGame() {
       rm.egg ? `<span class="room-token-badge egg" data-tip="Alien Egg: Room Overloads at 2. Spend 1 Clear to destroy before Infestation hatches it!">${SVG_ICONS.egg}</span>` : "",
       rm.locked ? `<span class="room-token-badge lock" data-tip="Locked: Costs 2 Move to enter, or spend 1 Clear to unlock.">${SVG_ICONS.lock}</span>` : "",
       rm.dataToken ? `<span class="room-token-badge data" data-tip="Data Token: Spend 1 Clear in this room to collect for Act 2 Escapes & Goals.">${SVG_ICONS.data} DATA</span>` : "",
-      (G.act === 2 && me.keycards.includes(rm.id) && !me.keysFound.includes(rm.id)) ? `<span class="room-token-badge keycard" data-tip="Your Keycard: Move into this room to collect for Act 2 Escapes.">🔑 KEY</span>` : ""
+      (G.act === 2 && me.keycards.includes(rm.id) && !me.keysFound.includes(rm.id)) ? `<span class="room-token-badge keycard" data-tip="Your Keycard: Move into this room to collect for Act 2 Escapes.">🔑 KEY</span>` : "",
+      rm.hauntAnchor ? `<span class="room-token-badge anchor" data-tip="Haunt Anchor: Crew stood here when Act 2 began — must be at 0 Threat for Team Victory!">⚓ ANCHOR</span>` : ""
     ].filter(Boolean).join("");
 
     const rRow = Math.floor(cell / 6), rCol = cell % 6;
@@ -2008,6 +2015,8 @@ function renderGame() {
         const badNbrs = rc ? getNeighbors(rc.gridIdx).filter(n => !G.rooms[n].breached && G.rooms[n].threat > 0).length : 0;
         tgProg = `Reactor ${rcOk}/1, ${badNbrs} hot neighbors`;
       }
+      const hotAnchors = G.rooms.filter(r => r.hauntAnchor && !r.breached && r.threat > 0).length;
+      if (hotAnchors > 0) tgProg += `, ${hotAnchors} ⚓ hot`;
     }
     const needRds = (tg && tg.minRounds) ? tg.minRounds : 2;
     const act2Rounds = Math.min(needRds, G.round - (G.act2TriggerRound || 0));
@@ -2500,7 +2509,7 @@ document.getElementById("btn-rules").onclick = () => {
     <p><strong>2. Click Rooms:</strong> Click an adjacent room to Move (or Swap). Click your current room to Clear Threat or place a Shield.</p><br>
     <p><strong>3. Buy Upgrades:</strong> Spend ⚡ Energy in the Station Market on the left.</p><br>
     <p><strong>4. End Turn:</strong> Draws 5 new cards and flips 1 Threat Card (2 in Act 2). At <strong>3 Threat</strong>, a room <strong>Overloads</strong> (+1 Collapse and +1 Threat to neighbors)!</p><br>
-    <p style="font-size:12px;border-top:1px solid var(--border);padding-top:8px;"><strong>Icon & Status Legend:</strong> 🔑 Key | 💾 Data | ⛨ Shield | 🔒 Locked | 🚧 Red Blast Door | ⚡OUT Brownout | 💥2 Fragile | ⚠1x Overloaded Once | 🚫 SEALED (1T) | 💀 Breached | 👾 Boss</p>
+    <p style="font-size:12px;border-top:1px solid var(--border);padding-top:8px;"><strong>Icon & Status Legend:</strong> 🔑 Key | 💾 Data | ⛨ Shield | 🔒 Locked | 🚧 Red Blast Door | ⚡OUT Brownout | 💥2 Fragile | ⚠1x Overloaded Once | 🚫 SEALED (1T) | ⚓ Anchor | 💀 Breached | 👾 Boss</p>
   `;
   document.getElementById("modal-overlay").classList.remove("hidden");
 };
