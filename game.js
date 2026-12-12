@@ -822,7 +822,7 @@ function triggerFracture(state) {
     { key: "shuttle", label: "Airlock Shuttle" },
     { key: "cure", label: "Bio-Cure" }
   ];
-  const needCount = state.players.length >= 4 ? 4 : 3;
+  const needCount = Math.min(routeDefs.length, state.players.length);
   const chosenDefs = shuffle(routeDefs).slice(0, needCount);
   const bayPool = shuffle(state.rooms.filter(r => !r.breached && r.id !== "reactor" && r.id !== "bridge"));
   const fallbackPool = shuffle(state.rooms.filter(r => r.id !== "reactor" && r.id !== "bridge"));
