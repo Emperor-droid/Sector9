@@ -665,6 +665,16 @@ input, select {
 }
 .ui-tooltip.hidden { display: none; }
 
+@keyframes pulseMoved {
+  0% { transform: scale(1.05); box-shadow: 0 0 18px rgba(56, 189, 248, 0.7); }
+  100% { transform: scale(1); }
+}
+.room-tile.room-moved { animation: pulseMoved 0.45s ease-out; }
+.hand-card { transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease; }
+.hand-card:hover { transform: translateY(-4px); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.55); }
+.market-item { transition: transform 0.12s ease, border-color 0.12s ease; }
+.market-item:hover { transform: translateX(2px); }
+
 /* MOBILE & TABLET RESPONSIVE LAYOUT */
 @media (max-width: 960px) {
   body { overflow-y: auto; }

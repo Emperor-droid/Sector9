@@ -2568,6 +2568,7 @@ document.getElementById("btn-rules").onclick = () => {
     <p><strong>3. Buy Upgrades:</strong> Spend ⚡ Energy in the Station Market on the left.</p><br>
     <p><strong>4. End Turn:</strong> Draws 5 new cards and flips 1 Threat Card (2 in Act 2). At <strong>3 Threat</strong>, a room <strong>Overloads</strong> (+1 Collapse and +1 Threat to neighbors)!</p><br>
     <p style="font-size:12px;border-top:1px solid var(--border);padding-top:8px;"><strong>Icon & Status Legend:</strong> 🔑 Key | 💾 Data | ⛨ Shield | 🔒 Locked | 🚧 Red Blast Door | ⚡OUT Brownout | 💥2 Fragile | ⚠1x Overloaded Once | 🚫 SEALED (1T) | ⚓ Anchor | 💀 Breached | 👾 Boss</p>
+    <p style="font-size:12px;color:#94a3b8;margin-top:6px;"><strong>Shortcuts:</strong> <code>1–9</code> Play Card | <code>R</code> Role Power | <code>A</code> Assist | <code>Space</code> End Turn | <code>Esc</code> Close Modal</p>
   `;
   document.getElementById("modal-overlay").classList.remove("hidden");
 };
@@ -2617,3 +2618,33 @@ document.getElementById("btn-close-modal").onclick = () => {
     }
   });
 })();
+
+// Desktop Keyboard Shortcuts
+document.addEventListener("keydown", (e) => {
+  if (!G || G.winner) return;
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+  if (tag === "input" || tag === "select" || tag === "textarea") return;
+
+  const modalOpen = !document.getElementById("modal-overlay").classList.contains("hidden");
+  if (e.key === "Escape" && modalOpen) {
+    document.getElementById("btn-close-modal").click();
+    return;
+  }
+  if (modalOpen) return;
+
+  if (e.key >= "1" && e.key <= "9") {
+    const idx = parseInt(e.key, 10) - 1;
+    const cards = document.querySelectorAll("#hand-cards .hand-card");
+    if (cards[idx]) cards[idx].click();
+  } else if (e.key === " " || e.code === "Space") {
+    e.preventDefault();
+    const endBtn = document.getElementById("btn-end-turn");
+    if (endBtn && !endBtn.disabled) endBtn.click();
+  } else if (e.key === "r" || e.key === "R") {
+    const pBtn = document.getElementById("btn-passive");
+    if (pBtn && !pBtn.disabled) pBtn.click();
+  } else if (e.key === "a" || e.key === "A") {
+    const aBtn = document.getElementById("btn-assist");
+    if (aBtn && !aBtn.disabled) aBtn.click();
+  }
+});
