@@ -2269,8 +2269,9 @@ function renderGame() {
     window._shownEndFor = G.matchId;
     const fac = FACTIONS[G.faction];
     const isLoss = G.winner.startsWith("THE STATION");
+    const stationSaved = G.winner.startsWith("TEAM VICTORY") || G.winner.startsWith("FLAWLESS");
     const crewSummary = G.players.map(p =>
-      `<li><strong>${p.name}</strong> (${ROLES[p.role].name}): ${p.escaped ? `✅ Escaped via ${p.escapeMethod}` : "💀 Perished on station"}</li>`
+      `<li><strong>${p.name}</strong> (${ROLES[p.role].name}): ${p.escaped ? `✅ Escaped via ${p.escapeMethod}` : (stationSaved ? "🛡️ Survived (Station Saved!)" : "💀 Perished on station")}</li>`
     ).join("");
     document.getElementById("modal-title").textContent = isLoss ? "MISSION FAILED — STATION LOST" : "MISSION COMPLETE!";
     document.getElementById("modal-body").innerHTML = `
