@@ -183,7 +183,7 @@ function generateStationCells() {
   return chosen;
 }
 
-function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
+function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode = "standard") {
   const cells = generateStationCells();
   const rooms = shuffle(ROOM_TEMPLATES).map((r, idx) => ({
     ...r,
@@ -261,6 +261,7 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1) {
     act2Trigger,
     handSize,
     advLevel,
+    gameMode,
     faction: factionKey,
     bossRoomIdx: null,
     routes: {},
@@ -524,13 +525,18 @@ function runStalkerTurn(state) {
 
 function getThreatDrawCount(state) {
   const n = state.players.length;
+  let base = 2;
   if (n === 1) {
-    return state.act === 2 ? (state.round % 2 === 0 ? 3 : 2) : 2;
+    base = state.act === 2 ? (state.round % 2 === 0 ? 3 : 2) : 2;
+  } else if (n === 2 || state.act === 2) {
+    base = 2;
+  } else if (n === 3) {
+    base = state.turnIndex >= 1 ? 2 : 1;
+  } else {
+    base = state.turnIndex >= 2 ? 2 : 1;
   }
-  if (n === 2) return 2;
-  if (state.act === 2) return 2;
-  if (n === 3) return state.turnIndex >= 1 ? 2 : 1;
-  return state.turnIndex >= 2 ? 2 : 1;
+  const endlessBonus = state.gameMode === "endless" ? Math.floor((state.round - 1) / 5) : 0;
+  return base + endlessBonus;
 }
 
 function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
@@ -991,16 +997,18 @@ function drawCardsForPlayer(player, count) {
 
 function checkWinLoss(state) {
   syncStationEffects(state);
-  const shieldedRooms = state.rooms.filter(r => !r.breached && r.shields > 0).length;
-  if (state.act === 1 && state.round >= 8 && state.collapse === 0 && shieldedRooms >= 6 && state.rooms.every(r => !r.breached && r.threat === 0 && !r.egg)) {
-    state.winner = "FLAWLESS CONTAINMENT! (Rare Act 1 Victory!)";
-    addLog(state, "FLAWLESS CONTAINMENT! The crew purged Sector Nine in Act 1!", "act2");
-    return;
-  }
-  if (state.act === 1 && state.collapse >= state.act2Trigger) {
-    state.collapse = state.act2Trigger;
-    triggerFracture(state);
-    setBoardEvent(state, `PROTOCOL FRACTURE! ${state.teamGoal.name}`, `${state.teamGoal.twist} Escapes require 0-Threat Bay + Reactor < 2!`, true);
+  if (state.gameMode !== "endless") {
+    const shieldedRooms = state.rooms.filter(r => !r.breached && r.shields > 0).length;
+    if (state.act === 1 && state.round >= 8 && state.collapse === 0 && shieldedRooms >= 6 && state.rooms.every(r => !r.breached && r.threat === 0 && !r.egg)) {
+      state.winner = "FLAWLESS CONTAINMENT! (Rare Act 1 Victory!)";
+      addLog(state, "FLAWLESS CONTAINMENT! The crew purged Sector Nine in Act 1!", "act2");
+      return;
+    }
+    if (state.act === 1 && state.collapse >= state.act2Trigger) {
+      state.collapse = state.act2Trigger;
+      triggerFracture(state);
+      setBoardEvent(state, `PROTOCOL FRACTURE! ${state.teamGoal.name}`, `${state.teamGoal.twist} Escapes require 0-Threat Bay + Reactor < 2!`, true);
+    }
   }
   const minRounds = (state.teamGoal && state.teamGoal.minRounds) ? state.teamGoal.minRounds : 2;
   if (state.act === 2 && state.teamGoal && !state.winner && state.round >= (state.act2TriggerRound || 0) + minRounds) {
@@ -1091,7 +1099,16 @@ function checkWinLoss(state) {
     return;
   }
   if (state.collapse >= state.maxCollapse) {
-    if (escaped.length > 0) {
+    if (state.gameMode === "endless") {
+      let best = state.round;
+      try {
+        const prev = parseInt(localStorage.getItem("sector9_best_endless") || "0", 10);
+        best = Math.max(prev, state.round);
+        localStorage.setItem("sector9_best_endless", String(best));
+      } catch (_) {}
+      state.winner = `ENDLESS SURVIVAL: ${state.round} ROUNDS! (Best: ${best})`;
+      addLog(state, `ENDLESS RUN ENDED at Round ${state.round}! (Best: ${best})`, "threat");
+    } else if (escaped.length > 0) {
       state.winner = `SURVIVORS: ${escaped.map(p => p.name).join(", ")}`;
       addLog(state, `Station Collapsed! Survivors: ${escaped.map(p => p.name).join(", ")}`, "threat");
     } else {
@@ -1824,8 +1841,13 @@ function renderGame() {
 
   // Top bar
   const phaseBadge = document.getElementById("phase-badge");
-  phaseBadge.textContent = G.act === 1 ? "ACT 1: CO-OP" : "ACT 2: EVACUATION";
-  phaseBadge.className = `badge ${G.act === 1 ? "act1" : "act2"}`;
+  if (G.gameMode === "endless") {
+    phaseBadge.textContent = `ENDLESS: RD ${G.round}`;
+    phaseBadge.className = "badge act2";
+  } else {
+    phaseBadge.textContent = G.act === 1 ? "ACT 1: CO-OP" : "ACT 2: EVACUATION";
+    phaseBadge.className = `badge ${G.act === 1 ? "act1" : "act2"}`;
+  }
 
   const fBadge = document.getElementById("faction-badge");
   fBadge.textContent = `${FACTIONS[G.faction].name} (Lv ${G.advLevel || 1})`;
@@ -1979,7 +2001,14 @@ function renderGame() {
   // Scenario & Log
   const sDesc = document.getElementById("scenario-desc");
   const escDiv = document.getElementById("escape-progress");
-  if (G.act === 1) {
+  if (G.gameMode === "endless") {
+    const bonus = Math.floor((G.round - 1) / 5);
+    const nextSpike = Math.ceil(G.round / 5) * 5 + 1;
+    let best = 0;
+    try { best = parseInt(localStorage.getItem("sector9_best_endless") || "0", 10); } catch (_) {}
+    sDesc.innerHTML = `<strong>Endless Survival Mode:</strong> Survive as many rounds as possible! Threat draws escalate by <strong>+1 every 5 rounds</strong> (Current: <strong>+${bonus}</strong>, next spike at Rd ${nextSpike}).<br>${best > 0 ? `<em>Personal Best: ${best} rounds</em><br>` : ""}<br><em>Faction (${FACTIONS[G.faction].name}): ${FACTIONS[G.faction].rule}</em>`;
+    escDiv.innerHTML = "";
+  } else if (G.act === 1) {
     sDesc.innerHTML = `Survive Act 1 together and build your decks! <strong>Protocol Fracture</strong> triggers when Station Collapse hits <strong>${G.act2Trigger} / ${G.maxCollapse}</strong>.<br><br><em>Faction (${FACTIONS[G.faction].name}): ${FACTIONS[G.faction].rule}</em>`;
     escDiv.innerHTML = "";
   } else {
@@ -2300,9 +2329,10 @@ document.getElementById("btn-local-test").onclick = () => {
   }
   const faction = document.getElementById("select-faction")?.value || "hive";
   const advLevel = parseInt(document.getElementById("select-adv-level")?.value || "1", 10);
+  const gameMode = document.getElementById("select-game-mode")?.value || "standard";
   window._seenEventIds = new Set();
   window._eventQueue = [];
-  G = createInitialGameState(players, faction, advLevel);
+  G = createInitialGameState(players, faction, advLevel, gameMode);
   renderGame();
 };
 
@@ -2389,9 +2419,10 @@ document.getElementById("btn-join-lobby").onclick = () => {
 document.getElementById("btn-start-game").onclick = () => {
   const faction = document.getElementById("select-faction").value;
   const advLevel = parseInt(document.getElementById("select-adv-level")?.value || "1", 10);
+  const gameMode = document.getElementById("select-game-mode")?.value || "standard";
   window._seenEventIds = new Set();
   window._eventQueue = [];
-  G = createInitialGameState(net.lobbyPlayers, faction, advLevel);
+  G = createInitialGameState(net.lobbyPlayers, faction, advLevel, gameMode);
   broadcastState();
   renderGame();
 };
@@ -2541,19 +2572,25 @@ document.getElementById("btn-restart").onclick = () => {
       <option value="4" ${(G.advLevel||1)===4?"selected":""}>Level 4 — Volatile Hull (Lv 3 + 1 Fragile room + 1 extra Threat)</option>
       <option value="5" ${(G.advLevel||1)===5?"selected":""}>Level 5 — Blackout Protocol (Lv 4 + Reactor starts at 1 + 2 Blast Doors)</option>
     </select>
+    <label style="display:block;font-size:0.78rem;color:#94a3b8;margin-top:6px;">Game Mode</label>
+    <select id="restart-mode-select">
+      <option value="standard" ${(G.gameMode||"standard")==="standard"?"selected":""}>Standard (2-Act Haunt &amp; Escape)</option>
+      <option value="endless" ${G.gameMode==="endless"?"selected":""}>Endless Survival (Survive as many rounds as possible)</option>
+    </select>
     <button id="btn-confirm-restart" class="btn primary" style="width:100%;margin-top:10px;">Start New Mission</button>
   `;
   document.getElementById("modal-overlay").classList.remove("hidden");
   document.getElementById("btn-confirm-restart").onclick = () => {
     const chosenFaction = document.getElementById("restart-faction-select").value;
     const chosenLevel = parseInt(document.getElementById("restart-level-select").value, 10);
+    const chosenMode = document.getElementById("restart-mode-select").value;
     const playersInfo = G.players.map((p, i) => {
       const sel = document.querySelector(`.restart-role-select[data-seat="${i}"]`);
       return { peerId: p.peerId, name: p.name, role: sel ? sel.value : p.role };
     });
     window._seenEventIds = new Set();
     window._eventQueue = [];
-    G = createInitialGameState(playersInfo, chosenFaction, chosenLevel);
+    G = createInitialGameState(playersInfo, chosenFaction, chosenLevel, chosenMode);
     document.getElementById("modal-overlay").classList.add("hidden");
     broadcastState();
     renderGame();
