@@ -314,6 +314,7 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     })[0];
     if (furthest) {
       state.bossRoomIdx = furthest.gridIdx;
+      state.bossOriginIdx = furthest.gridIdx;
       addLog(state, `The Stalker emerged in ${furthest.name}!`, "threat");
     }
   }
@@ -484,8 +485,13 @@ function applyStalkerHit(state, bName, hunted) {
     }
   }
   const verb = hunted ? `hunted into ${bName} & struck` : `struck crew in ${bName}`;
-  addLog(state, `👾 THE STALKER ${verb}! (+${dmg} Collapse!${extra})`, "threat");
-  setBoardEvent(state, "STALKER TURN!", `The Stalker ${verb} (+${dmg} Collapse${extra})!`, true);
+  let retreatMsg = "";
+  if (state.bossOriginIdx !== undefined && state.bossOriginIdx !== null) {
+    state.bossRoomIdx = state.bossOriginIdx;
+    retreatMsg = ` & retreated to ${state.rooms[state.bossOriginIdx].name}`;
+  }
+  addLog(state, `👾 THE STALKER ${verb}${retreatMsg}! (+${dmg} Collapse!${extra})`, "threat");
+  setBoardEvent(state, "STALKER TURN!", `The Stalker ${verb}${retreatMsg} (+${dmg} Collapse${extra})!`, true);
 }
 
 function runStalkerTurn(state) {
