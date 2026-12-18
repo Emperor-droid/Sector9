@@ -21,6 +21,10 @@ const SVG_ICONS = {
 
 let sfxEnabled = true;
 let tipsEnabled = true;
+try {
+  if (localStorage.getItem("sector9_sfx") === "0") sfxEnabled = false;
+  if (localStorage.getItem("sector9_tips") === "0") tipsEnabled = false;
+} catch (_) {}
 let _audioCtx = null;
 function playSfx(kind) {
   if (!sfxEnabled) return;
@@ -1219,6 +1223,9 @@ function advanceTurn(state) {
         if (rc && !rc.breached) {
           addLog(state, `🌑 Void Leviathan struck unshielded Reactor Core (+1 Entropy)!`, "threat");
           addThreatToRoom(state, rc.gridIdx, new Set());
+        } else {
+          state.collapse = Math.min(state.maxCollapse, state.collapse + 1);
+          addLog(state, `🌑 Void Leviathan crushed the breached station (+1 Collapse)!`, "threat");
         }
       }
     }
@@ -1537,6 +1544,7 @@ function applyAction(state, seatIdx, action) {
               const spreadIdx = unshielded[Math.floor(Math.random() * unshielded.length)];
               addLog(state, `🍄 SPORE BURST! Clearing ${targetRoom.name} spread +1 Spores to ${state.rooms[spreadIdx].name}!`, "threat");
               addThreatToRoom(state, spreadIdx, new Set());
+              checkWinLoss(state);
             }
           }
           syncStationEffects(state);
@@ -2497,13 +2505,17 @@ document.getElementById("btn-copy-code").onclick = () => {
 
 document.getElementById("btn-sound").onclick = () => {
   sfxEnabled = !sfxEnabled;
+  try { localStorage.setItem("sector9_sfx", sfxEnabled ? "1" : "0"); } catch (_) {}
   document.getElementById("btn-sound").textContent = sfxEnabled ? "🔊 SFX" : "🔇 Muted";
 };
 document.getElementById("btn-tips").onclick = () => {
   tipsEnabled = !tipsEnabled;
+  try { localStorage.setItem("sector9_tips", tipsEnabled ? "1" : "0"); } catch (_) {}
   document.getElementById("btn-tips").textContent = tipsEnabled ? "💬 Tips: ON" : "💬 Tips: OFF";
   if (!tipsEnabled) document.getElementById("ui-tooltip")?.classList.add("hidden");
 };
+if (!sfxEnabled) document.getElementById("btn-sound").textContent = "🔇 Muted";
+if (!tipsEnabled) document.getElementById("btn-tips").textContent = "💬 Tips: OFF";
 
 function openCardPicker(title, filterFn, onPick) {
   if (!G) return;
