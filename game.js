@@ -2251,11 +2251,12 @@ function renderGame() {
   document.getElementById("my-role-badge").style.background = ROLES[me.role].color;
   document.getElementById("my-passive-text").textContent = fmtThreat(ROLES[me.role].passive);
 
-  document.getElementById("res-energy").textContent = G.turnPool.energy;
-  document.getElementById("res-move").textContent = G.turnPool.move + (me.role === "pilot" && G.turnPool.firstMoveFree ? " (+1 Free)" : "");
-  document.getElementById("res-clear").textContent = G.turnPool.clear;
-  document.getElementById("res-shield").textContent = G.turnPool.shield;
-  document.getElementById("res-swap").textContent = G.turnPool.swap;
+  const myPool = isMyTurn ? G.turnPool : { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, firstMoveFree: false };
+  document.getElementById("res-energy").textContent = myPool.energy;
+  document.getElementById("res-move").textContent = myPool.move + (isMyTurn && me.role === "pilot" && myPool.firstMoveFree ? " (+1 Free)" : "");
+  document.getElementById("res-clear").textContent = myPool.clear;
+  document.getElementById("res-shield").textContent = myPool.shield;
+  document.getElementById("res-swap").textContent = myPool.swap;
 
   const hasAllyInRange = G.players.some(o => o.idx !== me.idx && !o.escaped && (o.roomIdx === me.roomIdx || (me.role === "medic" && adjSet.has(o.roomIdx))));
   document.getElementById("btn-passive").disabled = !isMyTurn || !["engineer", "hacker", "smuggler", "navigator"].includes(me.role) || G.turnPool.passiveUsed;
@@ -2273,6 +2274,7 @@ function renderGame() {
   me.hand.forEach((c, idx) => {
     const cardEl = document.createElement("div");
     cardEl.className = "hand-card" + (c.blackMarket ? " black-market" : "");
+    cardEl.style.animationDelay = `${idx * 35}ms`;
     cardEl.setAttribute("data-tip", getCardTooltip(c, G));
     cardEl.innerHTML = `
       <img src="${c.art}" alt="${c.name}" />
@@ -2283,17 +2285,20 @@ function renderGame() {
       </div>
     `;
     cardEl.onclick = () => {
-      if (!isMyTurn) return;
+      if (!isMyTurn || cardEl.classList.contains("card-playing")) return;
+      cardEl.classList.add("card-playing");
       const needsTrash = c.effects?.trashStarter;
-      sendAction({ type: "playCard", handIdx: idx });
-      if (needsTrash && G) {
-        const curMe = G.players[getMySeat()];
-        if (curMe.hand.some(hc => hc.starter)) {
-          openCardPicker("Scrapper — Choose a Starter Card to Trash", hc => hc.starter, (cIdx) => {
-            sendAction({ type: "trashCard", handIdx: cIdx });
-          });
+      setTimeout(() => {
+        sendAction({ type: "playCard", handIdx: idx });
+        if (needsTrash && G) {
+          const curMe = G.players[getMySeat()];
+          if (curMe.hand.some(hc => hc.starter)) {
+            openCardPicker("Scrapper — Choose a Starter Card to Trash", hc => hc.starter, (cIdx) => {
+              sendAction({ type: "trashCard", handIdx: cIdx });
+            });
+          }
         }
-      }
+      }, 120);
     };
     handEl.appendChild(cardEl);
   });
