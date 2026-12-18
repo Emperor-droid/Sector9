@@ -1956,6 +1956,12 @@ function renderGame() {
   // 6x4 Station Grid (12 rooms + 12 empty space cells)
   const grid = document.getElementById("station-grid");
   grid.innerHTML = "";
+  if (G.overloadSeq && G.overloadSeq !== window._lastOverloadSeq) {
+    window._lastOverloadSeq = G.overloadSeq;
+    grid.classList.remove("shake");
+    void grid.offsetWidth;
+    grid.classList.add("shake");
+  }
   const adjSet = new Set(getNeighbors(me.roomIdx));
   const cellToRoom = new Map();
   G.rooms.forEach((rm, idx) => cellToRoom.set(rm.cellIdx, idx));
