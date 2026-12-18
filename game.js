@@ -131,6 +131,7 @@ let net = {
 };
 
 let G = null; // Authoritative GameState
+let undoStack = [];
 
 function shuffle(arr) {
   const a = [...arr];
@@ -1860,7 +1861,14 @@ function sendAction(action) {
     net.hostConn.send({ type: "action", action });
   } else {
     const seat = getMySeat();
+    const noUndo = ["endTurn", "attemptEscape", "emergencyStasis", "forcedDiscard"].includes(action.type);
+    const snap = (!noUndo && G) ? JSON.stringify(G) : null;
     if (applyAction(G, seat, action)) {
+      if (noUndo) undoStack = [];
+      else if (snap) {
+        undoStack.push(snap);
+        if (undoStack.length > 25) undoStack.shift();
+      }
       broadcastState();
       renderGame();
     }
@@ -2277,6 +2285,8 @@ function renderGame() {
   document.getElementById("res-swap").textContent = myPool.swap;
 
   const hasAllyInRange = G.players.some(o => o.idx !== me.idx && !o.escaped && (o.roomIdx === me.roomIdx || (me.role === "medic" && adjSet.has(o.roomIdx))));
+  const undoBtn = document.getElementById("btn-undo");
+  if (undoBtn) undoBtn.disabled = !isMyTurn || undoStack.length === 0 || net.mode === "client";
   document.getElementById("btn-passive").disabled = !isMyTurn || !["engineer", "hacker", "smuggler", "navigator"].includes(me.role) || G.turnPool.passiveUsed;
   document.getElementById("btn-assist").disabled = !isMyTurn || G.turnPool.assistUsed || me.hand.length === 0 || !hasAllyInRange;
   const stasisBtn = document.getElementById("btn-stasis");
@@ -2565,6 +2575,13 @@ function openCardPicker(title, filterFn, onPick) {
   });
 }
 
+document.getElementById("btn-undo").onclick = () => {
+  if (!G || undoStack.length === 0 || net.mode === "client") return;
+  G = JSON.parse(undoStack.pop());
+  _activeState = G;
+  broadcastState();
+  renderGame();
+};
 document.getElementById("btn-passive").onclick = () => sendAction({ type: "useRolePassive" });
 document.getElementById("btn-assist").onclick = () => {
   if (!G) return;
