@@ -680,6 +680,27 @@ input, select {
   from { opacity: 0; transform: translateY(14px) scale(0.95); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+@keyframes dangerPulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(244, 63, 94, 0.35), inset 0 0 10px rgba(244, 63, 94, 0.2); }
+  50% { box-shadow: 0 0 20px rgba(244, 63, 94, 0.75), inset 0 0 16px rgba(244, 63, 94, 0.38); }
+}
+.room-tile.danger:not(.breached-room) {
+  animation: dangerPulse 1.8s ease-in-out infinite;
+}
+.room-tile.my-room {
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.5), inset 0 0 12px rgba(56, 189, 248, 0.22);
+}
+.side-panel, .bottom-bar, .top-bar {
+  backdrop-filter: blur(8px);
+}
+.hand-card, .market-item {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.btn.primary:hover:not(:disabled), .btn.accent:hover:not(:disabled) {
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+  transform: translateY(-1px);
+}
 .market-item { transition: transform 0.12s ease, border-color 0.12s ease; }
 .market-item:hover { transform: translateX(2px); }
 
