@@ -101,6 +101,7 @@ const FACTIONS = {
   hive:  { name: "★☆☆☆☆ Neural Hive Mind", threatTerm: "Corruption", rule: "Entering any 2+ Corruption room discards 1 card from your hand.", intro: "Your space station has been infiltrated by a <strong>Neural Hive Mind</strong>. Psychic Corruption is spreading—watch your movement into infected rooms!", defeat: "The <strong>Neural Hive Mind</strong> overwhelmed Sector Nine! Corruption consumed the station before the crew could escape." },
   solar: { name: "★★☆☆☆ Solar Flare", threatTerm: "Radiation", rule: "Starting your turn in an unshielded 2+ Radiation room discards 1 card.", intro: "A massive <strong>Solar Flare</strong> is bombarding the station with lethal Radiation! Use Shields and avoid starting turns in unshielded 2+ Radiation rooms.", defeat: "The <strong>Solar Flare</strong> fried Sector Nine's hull! Radiation overwhelmed the station before the crew could escape." },
   aegis: { name: "★★★☆☆ A.E.G.I.S. AI", threatTerm: "System Breach", rule: "Starts with 1 Locked room. Breach hitting a 2-Breach room Locks it (+1 Move to enter; 1 Clear unlocks).", intro: "The station's AI, <strong>A.E.G.I.S.</strong>, has gone rogue! It is locking down corridors and triggering System Breaches across the decks.", defeat: "<strong>A.E.G.I.S. AI</strong> locked down and destroyed Sector Nine before the crew could escape!" },
+  parasite: { name: "★★★☆☆ The Parasite", threatTerm: "Spores", rule: "Clearing Spores spreads +1 Spores to a random unshielded neighbor! (Shields block spread.)", intro: "A fungal <strong>Parasite</strong> has infested Sector Nine! Clearing Spores scatters them to unshielded neighbors—use Shields as firebreaks!", defeat: "<strong>The Parasite</strong> overtook Sector Nine's life support before the crew could escape!" },
   alien: { name: "★★★★☆ Alien Swarm", threatTerm: "Infestation", rule: "Starts with 1 Egg. Overloads leave an Egg. Infestation hitting an Egg room Hatches (+1 Infestation to a neighbor)! Egg rooms Overload at 2.", intro: "A <strong>Xenomorph Alien Swarm</strong> has breached the hull! An Egg has already been spotted—keep Infestation away from Egg rooms before they hatch!", defeat: "The <strong>Alien Swarm</strong> overran Sector Nine! The station collapsed under the Infestation before the crew could escape." },
   quantum: { name: "★★★★☆ Quantum Anomaly", threatTerm: "Distortion", rule: "2 rooms are 🔗 Entangled: Distortion hitting one also hits its partner!", intro: "A <strong>Quantum Anomaly</strong> has entangled Sector Nine! Two rooms are <strong>🔗 Entangled</strong>—Distortion hitting one mirrors into its partner.", defeat: "The <strong>Quantum Anomaly</strong> tore Sector Nine's spacetime apart before the crew could escape!" },
   stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "Acts as a 4th player once per round: stalks 2 rooms toward the nearest player and deals +1 Collapse if it catches you (max 1/round). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew! It takes its own turn at the end of every round, stalking 2 rooms toward the nearest player—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" }
@@ -1508,6 +1509,14 @@ function applyAction(state, seatIdx, action) {
             addLog(state, `Tactician bonus: +1 Energy!`);
           }
           addLog(state, `${p.name} cleared 1 Threat in ${targetRoom.name}.`);
+          if (state.faction === "parasite") {
+            const unshielded = getNeighbors(targetIdx).filter(n => !state.rooms[n].breached && state.rooms[n].shields === 0);
+            if (unshielded.length > 0) {
+              const spreadIdx = unshielded[Math.floor(Math.random() * unshielded.length)];
+              addLog(state, `🍄 SPORE BURST! Clearing ${targetRoom.name} spread +1 Spores to ${state.rooms[spreadIdx].name}!`, "threat");
+              addThreatToRoom(state, spreadIdx, new Set());
+            }
+          }
           syncStationEffects(state);
         }
         return true;
