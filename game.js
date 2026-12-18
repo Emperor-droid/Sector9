@@ -390,7 +390,15 @@ function tTerm(state = G) {
 }
 
 function fmtThreat(text, state = G) {
-  return String(text || "").replace(/Threat/g, tTerm(state));
+  let out = String(text || "").replace(/Threat/g, tTerm(state));
+  if (state && state.faction !== "alien") {
+    out = out
+      .replace(/ & 0 Eggs/g, "")
+      .replace(/0 Eggs & /g, "")
+      .replace(/ & 0 Egg rooms/g, " rooms")
+      .replace(/, 0 Eggs/g, "");
+  }
+  return out;
 }
 
 function addLog(state, text, cls = "") {
