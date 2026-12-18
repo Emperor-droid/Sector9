@@ -429,16 +429,17 @@ input, select {
 .room-token-badge.anchor { border-color: #38bdf8; color: #bae6fd; background: rgba(12, 74, 110, 0.92); }
 .room-token-badge.entangled { border-color: #a855f7; color: #e9d5ff; background: rgba(88, 28, 135, 0.92); }
 .room-token-badge.boss { border-color: #f43f5e; color: #ffe4e6; background: rgba(136, 19, 55, 0.92); font-size: 0.82rem; }
-.room-tile.breached-room { border-color: #7f1d1d; filter: grayscale(0.55); }
+.room-tile.breached-room { border-color: #7f1d1d; filter: grayscale(0.65); animation: none !important; }
 .room-tile.breached-room::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 4;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 100'%3E%3Cpath d='M60 50 L15 10 M60 50 L105 15 M60 50 L110 85 M60 50 L12 88 M60 50 L58 4 M60 50 L62 96 M35 28 L25 45 M85 32 L98 48 M38 70 L20 65 M82 68 L95 75' stroke='rgba(254,202,202,0.55)' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+  background-color: rgba(127, 29, 29, 0.22);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 100'%3E%3Cg stroke='rgba(255,255,255,0.68)' fill='none'%3E%3Cpath d='M58 48 L8 6 M58 48 L42 2 M58 48 L78 4 M58 48 L114 14 M58 48 L118 52 M58 48 L110 92 M58 48 L66 98 M58 48 L28 96 M58 48 L4 74 M58 48 L6 36' stroke-width='1.4'/%3E%3Cpath d='M42 36 L54 32 L68 37 L74 49 L68 62 L52 64 L41 56 Z' stroke-width='1.1'/%3E%3Cpath d='M26 22 L48 16 L76 20 L92 34 L96 58 L84 78 L58 84 L32 78 L18 58 L20 34 Z' stroke-width='0.9'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 100% 100%;
-  opacity: 0.9;
+  opacity: 0.95;
 }
 .room-tile.overloaded-once { border-color: rgba(249, 115, 22, 0.8); box-shadow: inset 0 0 12px rgba(249, 115, 22, 0.28); }
 .room-tile.sealed-room { border-color: #f43f5e; box-shadow: inset 0 0 14px rgba(244, 63, 94, 0.45); opacity: 0.78; }
