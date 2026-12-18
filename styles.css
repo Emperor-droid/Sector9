@@ -440,6 +440,7 @@ input, select {
 .t-pip.on.stalker { background: #f43f5e; border-color: #fecdd3; box-shadow: 0 0 7px #f43f5e; }
 .t-pip.on.quantum { background: #38bdf8; border-color: #bae6fd; box-shadow: 0 0 7px #38bdf8; }
 .t-pip.on.parasite { background: #2dd4bf; border-color: #ccfbf1; box-shadow: 0 0 7px #2dd4bf; }
+.t-pip.on.leviathan { background: #e11d48; border-color: #ffe4e6; box-shadow: 0 0 9px #e11d48; }
 
 .room-mid {
   display: flex;

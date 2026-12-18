@@ -104,7 +104,8 @@ const FACTIONS = {
   parasite: { name: "★★★☆☆ The Parasite", threatTerm: "Spores", rule: "Clearing Spores spreads +1 Spores to a random unshielded neighbor! (Shields block spread.)", intro: "A fungal <strong>Parasite</strong> has infested Sector Nine! Clearing Spores scatters them to unshielded neighbors—use Shields as firebreaks!", defeat: "<strong>The Parasite</strong> overtook Sector Nine's life support before the crew could escape!" },
   alien: { name: "★★★★☆ Alien Swarm", threatTerm: "Infestation", rule: "Starts with 1 Egg. Overloads leave an Egg. Infestation hitting an Egg room Hatches (+1 Infestation to a neighbor)! Egg rooms Overload at 2.", intro: "A <strong>Xenomorph Alien Swarm</strong> has breached the hull! An Egg has already been spotted—keep Infestation away from Egg rooms before they hatch!", defeat: "The <strong>Alien Swarm</strong> overran Sector Nine! The station collapsed under the Infestation before the crew could escape." },
   quantum: { name: "★★★★☆ Quantum Anomaly", threatTerm: "Distortion", rule: "2 rooms are 🔗 Entangled: Distortion hitting one also hits its partner!", intro: "A <strong>Quantum Anomaly</strong> has entangled Sector Nine! Two rooms are <strong>🔗 Entangled</strong>—Distortion hitting one mirrors into its partner.", defeat: "The <strong>Quantum Anomaly</strong> tore Sector Nine's spacetime apart before the crew could escape!" },
-  stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "Acts as a 4th player once per round: stalks 2 rooms toward the nearest player and deals +1 Collapse if it catches you (max 1/round). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew! It takes its own turn at the end of every round, stalking 2 rooms toward the nearest player—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" }
+  stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "Acts as a 4th player once per round: stalks 2 rooms toward the nearest player and deals +1 Collapse if it catches you (max 1/round). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew! It takes its own turn at the end of every round, stalking 2 rooms toward the nearest player—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" },
+  leviathan: { name: "★★★★★★ The Void Leviathan", threatTerm: "Entropy", rule: "Every round, strips 1 Shield (or hits Reactor Core if none). Overloads force the active player to discard 1 card!", intro: "An ancient <strong>Void Leviathan</strong> is crushing Sector Nine! It devours Shields every round—or strikes Reactor Core if none remain.", defeat: "<strong>The Void Leviathan</strong> crushed Sector Nine into the void!" }
 };
 
 const AGENDAS = [
@@ -622,6 +623,13 @@ function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
       if (!state.blastDoors.includes(dk)) {
         state.blastDoors.push(dk);
         addLog(state, `🚧 BLAST DOOR slammed shut between ${room.name} & ${state.rooms[doorNbr].name}!`, "threat");
+      }
+    }
+    if (state.faction === "leviathan") {
+      const actP = state.players[state.turnIndex];
+      if (actP && !actP.escaped && actP.hand.length > 0) {
+        actP.pendingDiscard = (actP.pendingDiscard || 0) + 1;
+        addLog(state, `🌑 Void Leviathan Overload! ${actP.name} must discard 1 card!`, "threat");
       }
     }
     if (state.advLevel >= 3 && state.faction === "quantum") {
@@ -1200,6 +1208,20 @@ function advanceTurn(state) {
       }
     }
     runStalkerTurn(state);
+    if (state.faction === "leviathan") {
+      const shielded = state.rooms.filter(r => !r.breached && r.shields > 0);
+      if (shielded.length > 0) {
+        const pick = shielded[Math.floor(Math.random() * shielded.length)];
+        pick.shields -= 1;
+        addLog(state, `🌑 Void Leviathan devoured 1 Shield in ${pick.name}!`, "threat");
+      } else {
+        const rc = state.rooms.find(r => r.id === "reactor");
+        if (rc && !rc.breached) {
+          addLog(state, `🌑 Void Leviathan struck unshielded Reactor Core (+1 Entropy)!`, "threat");
+          addThreatToRoom(state, rc.gridIdx, new Set());
+        }
+      }
+    }
     checkWinLoss(state);
     if (state.winner) return;
     if (state.act === 2 && state.round % 2 === 0) {
