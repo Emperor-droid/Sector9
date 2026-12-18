@@ -2036,7 +2036,7 @@ function renderGame() {
       (!rm.breached && rm.overloadedOnce) ? `<span class="room-token-badge overloaded-warn" data-tip="Overloaded Once: Next Overload will permanently Breach this room!">⚠1x</span>` : "",
       G.sealedRoomIdx === idx ? `<span class="room-token-badge sealed" data-tip="Quarantine Seal: Unusable & blocked for this turn (reopens next turn).">🚫 SEALED</span>` : "",
       rm.fragile ? `<span class="room-token-badge fragile" data-tip="Structural Fracture: Overload limit reduced to ${limit} (repair with Hull Reinforcer).">💥${limit}</span>` : "",
-      (G.brownoutIds || []).includes(rm.id) ? `<span class="room-token-badge brownout" data-tip="Reactor Brownout: Room action offline until Reactor Core drops below 2 Threat.">⚡OUT</span>` : "",
+      (G.brownoutIds || []).includes(rm.id) ? `<span class="room-token-badge brownout" data-tip="Reactor Brownout: Room action offline until Reactor Core drops below 2 Threat.">⚡</span>` : "",
       rm.shields > 0 ? `<span class="room-token-badge shield" data-tip="Shields (${rm.shields}): Blocks 1 Threat per Shield. 3+ Shields short-circuit a neighbor!">${SVG_ICONS.shield}${rm.shields}</span>` : "",
       rm.egg ? `<span class="room-token-badge egg" data-tip="Alien Egg: Room Overloads at 2. Spend 1 Clear to destroy before Infestation hatches it!">${SVG_ICONS.egg}</span>` : "",
       rm.locked ? `<span class="room-token-badge lock" data-tip="Locked: Costs 2 Move to enter, or spend 1 Clear to unlock.">${SVG_ICONS.lock}</span>` : "",
