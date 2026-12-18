@@ -1036,6 +1036,18 @@ function drawCardsForPlayer(player, count) {
 
 function checkWinLoss(state) {
   syncStationEffects(state);
+  const reactorCore = state.rooms.find(r => r.id === "reactor");
+  if (reactorCore && reactorCore.breached) {
+    const escaped = state.players.filter(p => p.escaped);
+    if (escaped.length > 0) {
+      state.winner = `SURVIVORS: ${escaped.map(p => p.name).join(", ")}`;
+      addLog(state, `REACTOR CORE BREACHED! Survivors: ${escaped.map(p => p.name).join(", ")}`, "threat");
+    } else {
+      state.winner = "THE STATION (Reactor Core Breached — Everyone Loses)";
+      addLog(state, "REACTOR CORE BREACHED! Station power lost — Everyone loses.", "threat");
+    }
+    return;
+  }
   if (state.gameMode !== "endless") {
     const shieldedRooms = state.rooms.filter(r => !r.breached && r.shields > 0).length;
     if (state.act === 1 && state.round >= 8 && state.collapse === 0 && shieldedRooms >= 6 && state.rooms.every(r => !r.breached && r.threat === 0 && !r.egg)) {
