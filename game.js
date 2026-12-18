@@ -102,7 +102,7 @@ const FACTIONS = {
   solar: { name: "★★☆☆☆ Solar Flare", threatTerm: "Radiation", rule: "Starting your turn in an unshielded 2+ Radiation room discards 1 card.", intro: "A massive <strong>Solar Flare</strong> is bombarding the station with lethal Radiation! Use Shields and avoid starting turns in unshielded 2+ Radiation rooms.", defeat: "The <strong>Solar Flare</strong> fried Sector Nine's hull! Radiation overwhelmed the station before the crew could escape." },
   aegis: { name: "★★★☆☆ A.E.G.I.S. AI", threatTerm: "System Breach", rule: "Starts with 1 Locked room. Breach hitting a 2-Breach room Locks it (+1 Move to enter; 1 Clear unlocks).", intro: "The station's AI, <strong>A.E.G.I.S.</strong>, has gone rogue! It is locking down corridors and triggering System Breaches across the decks.", defeat: "<strong>A.E.G.I.S. AI</strong> locked down and destroyed Sector Nine before the crew could escape!" },
   alien: { name: "★★★★☆ Alien Swarm", threatTerm: "Infestation", rule: "Starts with 1 Egg. Overloads leave an Egg. Infestation hitting an Egg room Hatches (+1 Infestation to a neighbor)! Egg rooms Overload at 2.", intro: "A <strong>Xenomorph Alien Swarm</strong> has breached the hull! An Egg has already been spotted—keep Infestation away from Egg rooms before they hatch!", defeat: "The <strong>Alien Swarm</strong> overran Sector Nine! The station collapsed under the Infestation before the crew could escape." },
-  quantum: { name: "★★★★☆ Quantum Anomaly", threatTerm: "Distortion", rule: "Whenever Distortion hits a 2+ Distortion room, it warps (swaps places) with a random neighbor!", intro: "A <strong>Quantum Anomaly</strong> is warping Sector Nine's spatial grid! Rooms at 2+ Distortion swap places with neighbors.", defeat: "The <strong>Quantum Anomaly</strong> tore Sector Nine's spacetime apart before the crew could escape!" },
+  quantum: { name: "★★★★☆ Quantum Anomaly", threatTerm: "Distortion", rule: "2 rooms are 🔗 Entangled: Distortion hitting one also hits its partner!", intro: "A <strong>Quantum Anomaly</strong> has entangled Sector Nine! Two rooms are <strong>🔗 Entangled</strong>—Distortion hitting one mirrors into its partner.", defeat: "The <strong>Quantum Anomaly</strong> tore Sector Nine's spacetime apart before the crew could escape!" },
   stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "Acts as a 4th player once per round: stalks 2 rooms toward the nearest player and deals +1 Collapse if it catches you (max 1/round). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew! It takes its own turn at the end of every round, stalking 2 rooms toward the nearest player—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" }
 };
 
@@ -300,6 +300,11 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     const lockRm = nonBridge[Math.floor(Math.random() * nonBridge.length)];
     lockRm.locked = true;
     addLog(state, `A.E.G.I.S. AI: ${lockRm.name} is Locked down!`, "threat");
+  } else if (factionKey === "quantum" && nonBridge.length >= 2) {
+    const pair = shuffle(nonBridge).slice(0, 2);
+    pair[0].entangled = true;
+    pair[1].entangled = true;
+    addLog(state, `🔗 Quantum Anomaly: ${pair[0].name} & ${pair[1].name} are Entangled!`, "threat");
   } else if (factionKey === "stalker") {
     const br = Math.floor(state.rooms[bridgeIdx].cellIdx / 6), bc = state.rooms[bridgeIdx].cellIdx % 6;
     const furthest = [...nonBridge].sort((a, b) => {
@@ -567,23 +572,14 @@ function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
     room.locked = true;
     addLog(state, `A.E.G.I.S. locked ${room.name}!`, "threat");
   }
-  if (state.faction === "quantum" && room.threat >= 2) {
-    const nbrs = getNeighbors(roomIdx);
-    if (nbrs.length > 0) {
-      const swapIdx = nbrs[Math.floor(Math.random() * nbrs.length)];
-      const swapRm = state.rooms[swapIdx];
-      swapRooms(state, roomIdx, swapIdx);
-      addLog(state, `🌀 QUANTUM WARP! ${room.name} (2+ Distortion) swapped places with ${swapRm.name}!`, "threat");
-      chainLog.push(`${room.name} ↔ ${swapRm.name} (Warp)`);
-      if (state.advLevel >= 3) {
-        if (swapRm.shields > 0) {
-          swapRm.shields -= 1;
-          addLog(state, `Lv3 Phase Shift! ${swapRm.name} lost 1 Shield!`, "threat");
-        } else if (!swapRm.locked && !swapRm.breached) {
-          swapRm.locked = true;
-          addLog(state, `Lv3 Phase Shift! ${swapRm.name} was Locked!`, "threat");
-        }
-      }
+  if (state.faction === "quantum" && room.entangled && !state._entangleActive) {
+    const partner = state.rooms.find((r, i) => i !== roomIdx && r.entangled && !r.breached);
+    if (partner) {
+      state._entangleActive = true;
+      addLog(state, `🔗 ENTANGLED! Distortion in ${room.name} mirrored to ${partner.name}!`, "threat");
+      chainLog.push(`${room.name} 🔗 ${partner.name}`);
+      addThreatToRoom(state, partner.gridIdx, overloadedSet, chainLog);
+      state._entangleActive = false;
     }
   }
 
@@ -613,6 +609,15 @@ function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
       if (!state.blastDoors.includes(dk)) {
         state.blastDoors.push(dk);
         addLog(state, `🚧 BLAST DOOR slammed shut between ${room.name} & ${state.rooms[doorNbr].name}!`, "threat");
+      }
+    }
+    if (state.advLevel >= 3 && state.faction === "quantum") {
+      for (const r of state.rooms) r.entangled = false;
+      const pair = shuffle(state.rooms.filter(r => !r.breached)).slice(0, 2);
+      if (pair.length === 2) {
+        pair[0].entangled = true;
+        pair[1].entangled = true;
+        addLog(state, `Lv3 Entangle Shift! ${pair[0].name} & ${pair[1].name} are now 🔗 Entangled!`, "threat");
       }
     }
     if (state.advLevel >= 3 && state.faction === "hive") {
@@ -1959,7 +1964,8 @@ function renderGame() {
       rm.locked ? `<span class="room-token-badge lock" data-tip="Locked: Costs 2 Move to enter, or spend 1 Clear to unlock.">${SVG_ICONS.lock}</span>` : "",
       rm.dataToken ? `<span class="room-token-badge data" data-tip="Data Token: Spend 1 Clear in this room to collect for Act 2 Escapes & Goals.">${SVG_ICONS.data} DATA</span>` : "",
       (G.act === 2 && me.keycards.includes(rm.id) && !me.keysFound.includes(rm.id)) ? `<span class="room-token-badge keycard" data-tip="Your Keycard: Move into this room to collect for Act 2 Escapes.">🔑 KEY</span>` : "",
-      rm.hauntAnchor ? `<span class="room-token-badge anchor" data-tip="Haunt Anchor: Crew stood here when Act 2 began — must be at 0 Threat for Team Victory!">⚓ ANCHOR</span>` : ""
+      rm.hauntAnchor ? `<span class="room-token-badge anchor" data-tip="Haunt Anchor: Crew stood here when Act 2 began — must be at 0 Threat for Team Victory!">⚓ ANCHOR</span>` : "",
+      rm.entangled ? `<span class="room-token-badge entangled" data-tip="Quantum Entangled: Distortion hitting this room also hits its entangled partner!">🔗 ENTANGLED</span>` : ""
     ].filter(Boolean).join("");
 
     const rRow = Math.floor(cell / 6), rCol = cell % 6;
