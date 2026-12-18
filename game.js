@@ -8,7 +8,7 @@ const ROLES = {
   hacker:        { name: "Hacker",        color: "#2dd4bf", avatar: "assets/role_hacker.jpg",        passive: "1/turn: Peek top 2 Threats & unlock adjacent room.", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
   quartermaster: { name: "Quartermaster", color: "#a78bfa", avatar: "assets/role_quartermaster.jpg", passive: "All Market cards cost -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } },
   smuggler:      { name: "Smuggler",      color: "#fb923c", avatar: "assets/card_bm_syphon.jpg",     passive: "Black Market -1⚡; 1/turn: +1⚡ if in 1+ Threat room.", sig: { id: "contraband_run", name: "Blackout Run", desc: "+1 Energy, Draw 1", art: "assets/card_bm_syphon.jpg", cost: 0, effects: { energy: 1, draw: 1 } } },
-  navigator:     { name: "Navigator",     color: "#60a5fa", avatar: "assets/room_9.jpg",           passive: "1/turn: Free Swap with an adjacent room.", sig: { id: "vector_shift", name: "Vector Shift", desc: "Move 1, +1 Swap", art: "assets/room_10.jpg", cost: 0, effects: { move: 1, swap: 1 } } }
+  navigator:     { name: "Navigator",     color: "#60a5fa", avatar: "assets/room_9.jpg",           passive: "1/turn: Free Swap with an adjacent room.", sig: { id: "vector_shift", name: "Vector Shift", desc: "Move 1, then +1 Swap", art: "assets/room_10.jpg", cost: 0, effects: { move: 1, pendingSwap: 1 } } }
 };
 
 const SVG_ICONS = {
@@ -1271,6 +1271,7 @@ function applyAction(state, seatIdx, action) {
     if (card.effects.clear) pool.clear += card.effects.clear;
     if (card.effects.shield) pool.shield += card.effects.shield;
     if (card.effects.swap) pool.swap += card.effects.swap;
+    if (card.effects.pendingSwap) pool.pendingSwap = (pool.pendingSwap || 0) + card.effects.pendingSwap;
     if (card.effects.topDeckNextBuy) pool.topDeckNextBuy = true;
     if (card.effects.draw) drawCardsForPlayer(p, card.effects.draw);
     if (card.effects.selfThreat) {
@@ -1418,6 +1419,11 @@ function applyAction(state, seatIdx, action) {
       }
       p.roomIdx = targetIdx;
       addLog(state, `${p.name} moved to ${targetRoom.name}.`);
+      if (pool.pendingSwap > 0) {
+        pool.swap += pool.pendingSwap;
+        pool.pendingSwap = 0;
+        addLog(state, `Vector Shift: +1 Swap ready!`);
+      }
       if (targetRoom.id === "transit" && !targetRoom.breached && !pool.transitUsed && !freePilot) {
         pool.transitUsed = true;
         pool.move += 1;
@@ -2129,11 +2135,11 @@ function renderGame() {
     }).join(", ");
     escDiv.innerHTML = `<strong>Your Key:</strong> ${keyNames} | <strong>💾 Data:</strong> ${me.dataCollected}/2<br>
       <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
-        ${rts.pods ? `<button class="btn small accent" data-target-room="${rts.pods.roomId}" onclick="sendAction({type:'attemptEscape',route:'pods'})" ${canPods ? "" : "disabled"}>🚀 Pod (4⚡)</button>` : ""}
-        ${rts.heist ? `<button class="btn small accent" data-target-room="${rts.heist.roomId}" onclick="sendAction({type:'attemptEscape',route:'heist'})" ${canHeist ? "" : "disabled"}>📡 Uplink (3⚡)</button>` : ""}
-        ${rts.cryo ? `<button class="btn small accent" data-target-room="${rts.cryo.roomId}" onclick="sendAction({type:'attemptEscape',route:'cryo'})" ${canCryo ? "" : "disabled"}>❄️ Cryo (4⚡)</button>` : ""}
-        ${rts.shuttle ? `<button class="btn small accent" data-target-room="${rts.shuttle.roomId}" onclick="sendAction({type:'attemptEscape',route:'shuttle'})" ${canShuttle ? "" : "disabled"}>🛸 Shuttle (4⚡)</button>` : ""}
-        ${rts.cure ? `<button class="btn small accent" data-target-room="${rts.cure.roomId}" onclick="sendAction({type:'attemptEscape',route:'cure'})" ${canCure ? "" : "disabled"}>🧬 Cure (4⚡)</button>` : ""}
+        ${rts.pods ? `<button class="btn small accent" data-target-room="${rts.pods.roomId}" onclick="sendAction({type:'attemptEscape',route:'pods'})" ${canPods ? "" : "disabled"}>🚀 ${rts.pods.roomName} (4⚡)</button>` : ""}
+        ${rts.heist ? `<button class="btn small accent" data-target-room="${rts.heist.roomId}" onclick="sendAction({type:'attemptEscape',route:'heist'})" ${canHeist ? "" : "disabled"}>📡 ${rts.heist.roomName} (3⚡)</button>` : ""}
+        ${rts.cryo ? `<button class="btn small accent" data-target-room="${rts.cryo.roomId}" onclick="sendAction({type:'attemptEscape',route:'cryo'})" ${canCryo ? "" : "disabled"}>❄️ ${rts.cryo.roomName} (4⚡)</button>` : ""}
+        ${rts.shuttle ? `<button class="btn small accent" data-target-room="${rts.shuttle.roomId}" onclick="sendAction({type:'attemptEscape',route:'shuttle'})" ${canShuttle ? "" : "disabled"}>🛸 ${rts.shuttle.roomName} (4⚡)</button>` : ""}
+        ${rts.cure ? `<button class="btn small accent" data-target-room="${rts.cure.roomId}" onclick="sendAction({type:'attemptEscape',route:'cure'})" ${canCure ? "" : "disabled"}>🧬 ${rts.cure.roomName} (4⚡)</button>` : ""}
         <button class="btn small danger" data-target-room="reactor" onclick="sendAction({type:'attemptEscape',route:'sacrifice'})" ${canSac ? "" : "disabled"}>💥 Sacrifice (4⚡)</button>
       </div>`;
   }
