@@ -349,6 +349,11 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     }
     addLog(state, `Lv5 Blackout Protocol: 2 Blast Doors slammed shut!`, "threat");
   }
+  if (advLevel >= 6 && nonBridge.length > 0) {
+    const ovRm = nonBridge[Math.floor(Math.random() * nonBridge.length)];
+    ovRm.overloadedOnce = true;
+    addLog(state, `Lv6 Nightmare Protocol: ${ovRm.name} starts ⚠1x Overloaded Once!`, "threat");
+  }
   state.boardEvents = [];
   return state;
 }
@@ -555,7 +560,8 @@ function getThreatDrawCount(state) {
     base = state.turnIndex >= 2 ? 2 : 1;
   }
   const endlessBonus = state.gameMode === "endless" ? Math.floor((state.round - 1) / 5) : 0;
-  return base + endlessBonus;
+  const lv6Bonus = (state.advLevel || 1) >= 6 && state.round % 2 === 0 ? 1 : 0;
+  return base + endlessBonus + lv6Bonus;
 }
 
 function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
@@ -900,7 +906,8 @@ function triggerFracture(state) {
     2: ["meltdown", "relay", "armory_sweep"],
     3: ["sweep", "perimeter", "lifesupport"],
     4: ["reactor_hold", "blackout_hold", "evac_hold"],
-    5: ["contain", "shields", "omega"]
+    5: ["contain", "shields", "omega"],
+    6: ["contain", "shields", "omega"]
   };
   const allowedIds = byLevel[lvl] || byLevel[1];
   const levelGoals = validGoals.filter(g => allowedIds.includes(g.id));
@@ -2597,6 +2604,7 @@ document.getElementById("btn-restart").onclick = () => {
       <option value="3" ${(G.advLevel||1)===3?"selected":""}>Level 3 — Apex Protocol (Zero-G Drift + Adversary Signature Twist)</option>
       <option value="4" ${(G.advLevel||1)===4?"selected":""}>Level 4 — Volatile Hull (Lv 3 + 1 Fragile room + 1 extra Threat)</option>
       <option value="5" ${(G.advLevel||1)===5?"selected":""}>Level 5 — Blackout Protocol (Lv 4 + Reactor starts at 1 + 2 Blast Doors)</option>
+      <option value="6" ${(G.advLevel||1)===6?"selected":""}>Level 6 — Nightmare Protocol (Lv 5 + 1 Overloaded room + extra even-round Threat)</option>
     </select>
     <label style="display:block;font-size:0.78rem;color:#94a3b8;margin-top:6px;">Game Mode</label>
     <select id="restart-mode-select">
