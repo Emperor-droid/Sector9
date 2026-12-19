@@ -2042,7 +2042,7 @@ function renderGame() {
       rm.locked ? `<span class="room-token-badge lock" data-tip="Locked: Costs 2 Move to enter, or spend 1 Clear to unlock.">${SVG_ICONS.lock}</span>` : "",
       rm.dataToken ? `<span class="room-token-badge data" data-tip="Data Token: Spend 1 Clear in this room to collect for Act 2 Escapes & Goals.">${SVG_ICONS.data}</span>` : "",
       (G.act === 2 && me.keycards.includes(rm.id) && !me.keysFound.includes(rm.id)) ? `<span class="room-token-badge keycard" data-tip="Your Keycard: Move into this room to collect for Act 2 Escapes.">🔑</span>` : "",
-      rm.hauntAnchor ? `<span class="room-token-badge anchor" data-tip="Haunt Anchor: Crew stood here when Act 2 began — must be at 0 Threat for Team Victory!">⚓ ANCHOR</span>` : "",
+      rm.hauntAnchor ? `<span class="room-token-badge anchor" data-tip="Haunt Anchor: Crew stood here when Act 2 began — must be at 0 Threat for Team Victory!">⚓</span>` : "",
       rm.entangled ? `<span class="room-token-badge entangled" data-tip="Quantum Entangled: Distortion hitting this room also hits its entangled partner!">🔗 ENTANGLED</span>` : ""
     ].filter(Boolean).join("");
 
