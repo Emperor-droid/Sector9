@@ -68,9 +68,9 @@ const ROOM_TEMPLATES = [
   { id: "airlock", name: "Airlock", art: "assets/room_9.jpg", rule: "2 Moves → Jump to edge.", action: "airlock" },
   { id: "engines", name: "Engines", art: "assets/room_10.jpg", rule: "1/turn: 2 Energy → Swap w/ neighbor.", action: "engines" },
   { id: "cryo", name: "Cryo Bay", art: "assets/room_11.jpg", rule: "Neighbors Overload at 4." },
-  { id: "tele_a", name: "Teleporter A", art: "assets/room_6.jpg", rule: "1/turn: 1 Move → Jump to Teleporter B.", action: "tele_a" },
-  { id: "tele_b", name: "Teleporter B", art: "assets/room_7.jpg", rule: "1/turn: 1 Move → Jump to Teleporter A.", action: "tele_b" },
-  { id: "transit", name: "Hyper-Tube", art: "assets/room_10.jpg", rule: "Gain +1 Move on entry (1/turn)." }
+  { id: "tele_a", name: "Teleporter A", art: "assets/room_12.jpg", rule: "1/turn: 1 Move → Jump to Teleporter B.", action: "tele_a" },
+  { id: "tele_b", name: "Teleporter B", art: "assets/room_13.jpg", rule: "1/turn: 1 Move → Jump to Teleporter A.", action: "tele_b" },
+  { id: "transit", name: "Hyper-Tube", art: "assets/room_14.jpg", rule: "Gain +1 Move on entry (1/turn)." }
 ];
 
 const MARKET_CARDS = [

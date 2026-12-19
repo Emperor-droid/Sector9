@@ -514,19 +514,33 @@ input, select {
 }
 
 /* RIGHT INFO PANEL */
+.info-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
 .scenario-box {
   background: #162032;
   border: 1px solid #334155;
   border-radius: 8px;
   padding: 10px;
   margin-bottom: 10px;
+  flex-shrink: 0;
 }
 .scenario-box h3 { font-size: 0.9rem; color: #e879f9; margin-bottom: 5px; }
 .scenario-box p { font-size: 0.78rem; color: #cbd5e1; line-height: 1.35; }
 .escape-progress { margin-top: 8px; font-size: 0.75rem; color: #38bdf8; }
 
+.log-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .game-log {
-  height: 200px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
