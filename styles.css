@@ -218,8 +218,8 @@ input, select {
 .market-item p { font-size: 0.72rem; color: #94a3b8; }
 
 /* 4x3 STATION GRID */
-.board-area { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 6px; }
-.action-hint {
+.board-area { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; height: 100%; gap: 6px; }
+.action-hint { align-self: center;
   background: rgba(15, 23, 42, 0.88);
   border: 1px solid #334155;
   padding: 6px 14px;
@@ -273,15 +273,16 @@ input, select {
 .station-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 3px;
-  padding: 6px;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0;
   background: transparent;
   width: 100%;
-  max-width: min(1000px, 98vh);
+  flex: 1;
+  min-height: 0;
 }
 
 .empty-cell {
-  aspect-ratio: 1 / 1;
   border-radius: 4px;
   border: none;
   background: transparent;
@@ -359,7 +360,8 @@ input, select {
   overflow: hidden;
   border: 2px solid #475569;
   background: #0f172a;
-  aspect-ratio: 1 / 1;
+  height: 100%;
+  min-height: 0;
   cursor: pointer;
   transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
 }
