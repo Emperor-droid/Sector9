@@ -84,9 +84,9 @@ const MARKET_CARDS = [
   ...Array(2).fill(null).map(() => ({ name: "Overclock", cost: 5, desc: "Draw 2, +1 Energy", art: "assets/card_0.jpg", effects: { draw: 2, energy: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Warp Relay", cost: 5, desc: "Move 4 rooms", art: "assets/card_1.jpg", effects: { move: 4 } })),
   ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", exhaust: true, cost: 5, isClear: true, desc: "-1 Collapse, Clear 1 (Exhausts!)", art: "assets/card_nano.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", exhaust: true, cost: 5, isClear: true, desc: "-1 Collapse, Clear 1 (Exhausts!)", art: "assets/card_stabilizer.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Scrapper", cost: 3, desc: "Draw 1, Trash 1 Starter", art: "assets/card_bm_laser.jpg", effects: { draw: 1, trashStarter: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Hull Reinforcer", cost: 4, desc: "Repair Fragile + 1 Shield", art: "assets/card_3.jpg", effects: { repairFragile: 1, shield: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Hull Reinforcer", cost: 4, desc: "Repair Fragile + 1 Shield", art: "assets/card_reinforcer.jpg", effects: { repairFragile: 1, shield: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Patch Drone", cost: 4, isClear: true, desc: "Clear 1 here + 1 in neighbor", art: "assets/card_nano.jpg", effects: { clear: 1, splashClear: 1 } })),
   // One-Shot Exhaust Super Cards
   { name: "Orbital Drop", exhaust: true, cost: 4, desc: "+3 Shields here (Exhausts!)", art: "assets/card_3.jpg", effects: { shield: 3 } },
@@ -96,8 +96,8 @@ const MARKET_CARDS = [
   { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
   { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_bm_laser.jpg", effects: { clear: 3, neighborThreat: 1 } },
   { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_bm_jump.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
-  { name: "Neural Override", blackMarket: true, cost: 2, desc: "Draw 2, +1 Energy — +1 Threat here!", art: "assets/card_0.jpg", effects: { draw: 2, energy: 1, selfThreat: 1 } },
-  { name: "Emergency Beacon", blackMarket: true, exhaust: true, cost: 4, desc: "Jump to ally (or +2 Move) — +1 Collapse (Exhausts!)", art: "assets/card_1.jpg", effects: { jumpToAlly: 1, addCollapse: 1 } },
+  { name: "Neural Override", blackMarket: true, cost: 2, desc: "Draw 2, +1 Energy — +1 Threat here!", art: "assets/card_neural.jpg", effects: { draw: 2, energy: 1, selfThreat: 1 } },
+  { name: "Emergency Beacon", blackMarket: true, exhaust: true, cost: 4, desc: "Jump to ally (or +2 Move) — +1 Collapse (Exhausts!)", art: "assets/card_beacon.jpg", effects: { jumpToAlly: 1, addCollapse: 1 } },
   { name: "Void Capacitor", blackMarket: true, exhaust: true, cost: 5, desc: "+4 Energy — +1 Collapse (Exhausts!)", art: "assets/card_bm_void.jpg", effects: { energy: 4, addCollapse: 1 } }
 ];
 

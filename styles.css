@@ -486,8 +486,15 @@ input, select {
 }
 .pawn-dot-unused { display: none; }
 
-.room-bottom { display: flex; flex-direction: column; gap: 3px; }
-.room-rule { font-size: 0.66rem; color: #cbd5e1; line-height: 1.15; }
+.room-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 -7px -7px;
+  padding: 12px 7px 7px;
+  background: linear-gradient(to top, rgba(4, 8, 20, 0.94) 55%, rgba(4, 8, 20, 0));
+}
+.room-rule { font-size: 0.66rem; color: #e2e8f0; line-height: 1.18; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95); }
 .threat-row { display: flex; justify-content: space-between; align-items: center; }
 .threat-pips { display: flex; gap: 3px; }
 .t-pip {
