@@ -171,37 +171,39 @@ input, select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 16px;
+  padding: 6px 12px;
   background: rgba(11, 16, 27, 0.92);
   border-bottom: 1px solid #334155;
-  gap: 12px;
+  gap: 8px;
 }
 
-.top-left, .top-right { display: flex; align-items: center; gap: 10px; }
-.brand-mini { font-weight: 900; letter-spacing: 1.5px; color: #38bdf8; }
+.top-left, .top-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.top-bar .btn.small { padding: 4px 8px; font-size: 0.74rem; white-space: nowrap; }
+.brand-mini { font-weight: 900; letter-spacing: 1.5px; color: #38bdf8; white-space: nowrap; font-size: 0.92rem; }
 
 .badge {
-  padding: 4px 10px;
+  padding: 4px 8px;
   border-radius: 6px;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 800;
+  white-space: nowrap;
 }
 .badge.act1 { background: #0284c7; color: #fff; }
 .badge.act2 { background: #c026d3; color: #fff; }
 .badge.faction { background: #1e293b; border: 1px solid #4ade80; color: #4ade80; cursor: help; }
 
-.collapse-meter { display: flex; align-items: center; gap: 10px; }
-.meter-label { font-size: 0.78rem; font-weight: 800; color: #f87171; }
+.collapse-meter { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.meter-label { font-size: 0.74rem; font-weight: 800; color: #f87171; white-space: nowrap; }
 .collapse-pips { display: flex; gap: 4px; }
 .collapse-pip {
-  width: 18px; height: 18px;
+  width: 16px; height: 16px;
   border-radius: 4px;
   background: #1e293b;
   border: 1px solid #475569;
 }
 .collapse-pip.filled { background: #ef4444; border-color: #fca5a5; box-shadow: 0 0 8px #ef4444; }
-.meter-val { font-weight: 800; font-size: 0.9rem; }
-.turn-pill { background: #1e293b; border: 1px solid #38bdf8; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: 0.85rem; }
+.meter-val { font-weight: 800; font-size: 0.88rem; white-space: nowrap; flex-shrink: 0; }
+.turn-pill { background: #1e293b; border: 1px solid #38bdf8; padding: 4px 9px; border-radius: 6px; font-weight: 700; font-size: 0.78rem; white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ARENA */
 .arena {
