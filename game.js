@@ -707,7 +707,7 @@ function drawOneThreat(state) {
       addThreatToRoom(state, idx, overloaded, chain);
       const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
       const tName = FACTIONS[state.faction].threatTerm;
-      setBoardEvent(state, `Card Drawn: ${card.name}`, `+1 ${tName} added to ${card.name}.${extra}${chainStr}`, false);
+      setBoardEvent(state, `Card Drawn: ${card.name}`, `Sensors spike in ${card.name}! +1 ${tName} added.${extra}${chainStr}`, false);
     }
   } else if (card.type === "drift") {
     const active = state.rooms.filter(r => !r.breached).sort((a, b) => a.threat - b.threat);
@@ -717,7 +717,7 @@ function drawOneThreat(state) {
       addLog(state, `LOW-PRESSURE DRIFT: +1 Threat hits lowest room (${target.name}).`, "threat");
       addThreatToRoom(state, target.gridIdx, new Set(), chain);
       const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
-      setBoardEvent(state, "Card Drawn: Low-Pressure Drift", `+1 ${tTerm(state)} drifted into lowest room: ${target.name}.${chainStr}`, false);
+      setBoardEvent(state, "Card Drawn: Low-Pressure Drift", `A cold draft creeps through the vents—+1 ${tTerm(state)} drifted into ${target.name}.${chainStr}`, false);
     }
   } else if (card.type === "surge") {
     let botIdx = -1;
@@ -753,7 +753,7 @@ function drawOneThreat(state) {
     const hotNames = state.hotDeckNames.join(", ") || "None";
     addLog(state, `⚠️ INTENSIFY: Reshuffled [${hotNames}] back onto TOP of Threat Deck!`, "act2");
     const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
-    setBoardEvent(state, "Card Drawn: Cascade Surge!", `${target ? `+2 ${tTerm(state)} hit ${target.name}${surgeNote}.` : ""}${chainStr} Hot Top Deck: [${hotNames}]`, true);
+    setBoardEvent(state, "Card Drawn: Cascade Surge!", `Warning klaxons shriek! ${target ? `+2 ${tTerm(state)} slammed ${target.name}${surgeNote}.` : ""}${chainStr} Hot Top Deck: [${hotNames}]`, true);
   } else if (card.type === "shear") {
     const edges = state.rooms.filter((_, i) => isEdgeRoom(i)).sort((a, b) => b.threat - a.threat);
     if (edges.length >= 2) {
@@ -765,7 +765,7 @@ function drawOneThreat(state) {
     if (rIdx !== -1) addThreatToRoom(state, rIdx, new Set(), chain);
     const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
     if (edges.length >= 2) {
-      setBoardEvent(state, "Card Drawn: Hull Shear!", `Swapped ${edges[0].name} & ${edges[1].name}, +1 ${tTerm(state)} to Reactor Core.${chainStr}`, false);
+      setBoardEvent(state, "Card Drawn: Hull Shear!", `Groaning metal echoes as bulkheads tear loose! Swapped ${edges[0].name} & ${edges[1].name}, +1 ${tTerm(state)} to Reactor Core.${chainStr}`, false);
     }
   } else if (card.type === "fracture") {
     const candidates = state.rooms.filter(r => !r.breached && !r.fragile);
@@ -787,7 +787,7 @@ function drawOneThreat(state) {
       }
       const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
       addLog(state, `💥 STRUCTURAL FRACTURE! ${target.name} cracked — Overload limit is now ${newLim} (was ${prevLim})!`, "threat");
-      setBoardEvent(state, "Card Drawn: Structural Fracture!", `${target.name} suffered hull stress! Overload limit dropped from ${prevLim} to ${newLim}.${chainStr}`, true);
+      setBoardEvent(state, "Card Drawn: Structural Fracture!", `Micro-cracks spiderweb across ${target.name}'s plating! Overload limit dropped from ${prevLim} to ${newLim}.${chainStr}`, true);
     }
   } else if (card.type === "lockdown") {
     const counts = state.rooms.map((r, i) => ({
@@ -802,12 +802,12 @@ function drawOneThreat(state) {
       if (!pick.locked) {
         pick.locked = true;
         addLog(state, `🔒 CORRIDOR LOCKDOWN! ${pick.name} was locked down!`, "threat");
-        setBoardEvent(state, "Card Drawn: Corridor Lockdown!", `${pick.name} is now 🔒 Locked (+1 Move to enter, or 1 Clear to unlock).`, false);
+        setBoardEvent(state, "Card Drawn: Corridor Lockdown!", `Blast shutters slam down! ${pick.name} is now 🔒 Locked (+1 Move to enter, or 1 Clear to unlock).`, false);
       } else {
         const chain = [];
         addThreatToRoom(state, pick.gridIdx, new Set(), chain);
         addLog(state, `🔒 CORRIDOR LOCKDOWN! ${pick.name} was already locked → +1 ${tTerm(state)}!`, "threat");
-        setBoardEvent(state, "Card Drawn: Corridor Lockdown!", `${pick.name} was already locked and took +1 ${tTerm(state)}!`, false);
+        setBoardEvent(state, "Card Drawn: Corridor Lockdown!", `Security jammed! ${pick.name} was already locked and took +1 ${tTerm(state)}!`, false);
       }
     }
   } else if (card.type === "quarantine") {
@@ -840,7 +840,7 @@ function drawOneThreat(state) {
       }
       const pushStr = pushedNames.length ? ` Pushed: ${pushedNames.join(", ")}.` : "";
       addLog(state, `🚫 QUARANTINE SEAL! ${target.name} is shut down for 1 turn!${pushStr}`, "threat");
-      setBoardEvent(state, "Card Drawn: Quarantine Seal!", `${target.name} is unusable for the next turn and reopens after!${pushStr}`, true);
+      setBoardEvent(state, "Card Drawn: Quarantine Seal!", `Emergency vents purge ${target.name}! Unusable for the next turn before reopening.${pushStr}`, true);
     }
   }
 }
