@@ -4,9 +4,9 @@ const ROLES = {
   engineer:      { name: "Engineer",      color: "#f59e0b", avatar: "assets/role_engineer.jpg",      passive: "1/turn: Free Shield in your room.", sig: { id: "reinforce", name: "Reinforce", desc: "+1 Energy, +1 Shield", art: "assets/card_3.jpg", cost: 0, effects: { energy: 1, shield: 1 } } },
   medic:         { name: "Medic",         color: "#10b981", avatar: "assets/role_medic.jpg",         passive: "Clear or Assist up to 1 room away.", sig: { id: "triage", name: "Triage", desc: "Clear 1 Threat, Draw 1", art: "assets/room_2.jpg", cost: 0, effects: { clear: 1, draw: 1 } } },
   pilot:         { name: "Pilot",         color: "#38bdf8", avatar: "assets/role_pilot.jpg",         passive: "First Move each turn is FREE.", sig: { id: "evade", name: "Evade", desc: "Move 1, Draw 1", art: "assets/card_1.jpg", cost: 0, effects: { move: 1, draw: 1 } } },
-  tactician:     { name: "Tactician",     color: "#f43f5e", avatar: "assets/role_tactician.jpg",     passive: "Clear 2+ Threat in a turn: +1 Energy.", sig: { id: "sweep", name: "Sweep", desc: "Clear 2 Threat", art: "assets/card_2.jpg", cost: 0, effects: { clear: 2 } } },
+  tactician:     { name: "Tactician",     color: "#f43f5e", avatar: "assets/role_tactician.jpg",     passive: "1st Threat Clear each turn: +1 Energy.", sig: { id: "sweep", name: "Sweep", desc: "Clear 2 Threat", art: "assets/card_2.jpg", cost: 0, effects: { clear: 2 } } },
   hacker:        { name: "Hacker",        color: "#2dd4bf", avatar: "assets/role_hacker.jpg",        passive: "1/turn: Peek 2 Threats & unlock ANY room (or +1⚡).", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
-  quartermaster: { name: "Quartermaster", color: "#a78bfa", avatar: "assets/role_quartermaster.jpg", passive: "All Market cards cost -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } },
+  quartermaster: { name: "Quartermaster", color: "#a78bfa", avatar: "assets/role_quartermaster.jpg", passive: "1/turn: First Market card costs -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } },
   smuggler:      { name: "Smuggler",      color: "#fb923c", avatar: "assets/card_bm_syphon.jpg",     passive: "Black Market -1⚡; 1/turn: +1⚡ (+2⚡ in 1+ Threat).", sig: { id: "contraband_run", name: "Blackout Run", desc: "+1 Energy, Draw 1", art: "assets/card_bm_syphon.jpg", cost: 0, effects: { energy: 1, draw: 1 } } },
   navigator:     { name: "Navigator",     color: "#60a5fa", avatar: "assets/room_9.jpg",           passive: "1/turn: Free Swap with an adjacent room.", sig: { id: "vector_shift", name: "Vector Shift", desc: "Move 1, then +1 Swap", art: "assets/room_10.jpg", cost: 0, effects: { move: 1, pendingSwap: 1 } } }
 };
@@ -90,25 +90,25 @@ const ROOM_TEMPLATES = [
 ];
 
 const MARKET_CARDS = [
-  ...Array(3).fill(null).map(() => ({ name: "Plasma Cutter", cost: 3, isClear: true, desc: "Clear 2 Threat", art: "assets/card_2.jpg", effects: { clear: 2 } })),
-  ...Array(3).fill(null).map(() => ({ name: "Solar Capacitor", cost: 3, desc: "+2 Energy", art: "assets/card_0.jpg", effects: { energy: 2 } })),
-  ...Array(3).fill(null).map(() => ({ name: "Mag-Boots", cost: 2, desc: "Move 2 rooms", art: "assets/card_1.jpg", effects: { move: 2 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Auto-Turret", cost: 4, isClear: true, desc: "Clear 2 Threat, +1 Shield", art: "assets/card_2.jpg", effects: { clear: 2, shield: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Bulkhead Seal", cost: 3, desc: "Place 2 Shields", art: "assets/card_3.jpg", effects: { shield: 2 } })),
-  ...Array(3).fill(null).map(() => ({ name: "Docking Thruster", cost: 3, desc: "Swap room + Draw 1", art: "assets/room_10.jpg", effects: { swap: 1, draw: 1 } })),
+  ...Array(3).fill(null).map(() => ({ name: "Plasma Cutter", cost: 3, isClear: true, desc: "Clear 2 Threat", art: "assets/card_plasma.jpg", effects: { clear: 2 } })),
+  ...Array(3).fill(null).map(() => ({ name: "Solar Capacitor", cost: 3, desc: "+2 Energy", art: "assets/card_solar.jpg", effects: { energy: 2 } })),
+  ...Array(3).fill(null).map(() => ({ name: "Mag-Boots", cost: 2, desc: "Move 2 rooms", art: "assets/card_magboots.jpg", effects: { move: 2 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Auto-Turret", cost: 4, isClear: true, desc: "Clear 2 Threat, +1 Shield", art: "assets/card_turret.jpg", effects: { clear: 2, shield: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Bulkhead Seal", cost: 3, desc: "Place 2 Shields", art: "assets/card_bulkhead.jpg", effects: { shield: 2 } })),
+  ...Array(3).fill(null).map(() => ({ name: "Docking Thruster", cost: 3, desc: "Swap room + Draw 1", art: "assets/card_docking.jpg", effects: { swap: 1, draw: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Nano-Repair", cost: 4, isClear: true, desc: "Clear 2, +1 Energy", art: "assets/card_nano.jpg", effects: { clear: 2, energy: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Overclock", cost: 5, desc: "Draw 2, +1 Energy", art: "assets/card_0.jpg", effects: { draw: 2, energy: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Warp Relay", cost: 5, desc: "Move 4 rooms", art: "assets/card_1.jpg", effects: { move: 4 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/room_1.jpg", effects: { energy: 3, clear: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Overclock", cost: 5, desc: "Draw 2, +1 Energy", art: "assets/card_overclock.jpg", effects: { draw: 2, energy: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Warp Relay", cost: 5, desc: "Move 4 rooms", art: "assets/card_warprelay.jpg", effects: { move: 4 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Fusion Core", cost: 6, isClear: true, desc: "+3 Energy, Clear 1", art: "assets/card_fusion.jpg", effects: { energy: 3, clear: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Core Stabilizer", exhaust: true, cost: 5, isClear: true, desc: "-1 Collapse, Clear 1 (Exhausts!)", art: "assets/card_stabilizer.jpg", effects: { reduceCollapse: 1, clear: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Scrapper", cost: 3, desc: "Draw 1, Trash 1 Starter", art: "assets/card_bm_laser.jpg", effects: { draw: 1, trashStarter: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Scrapper", cost: 3, desc: "Draw 1, Trash 1 Starter", art: "assets/card_scrapper.jpg", effects: { draw: 1, trashStarter: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Hull Reinforcer", cost: 4, desc: "Repair Fragile + 1 Shield", art: "assets/card_reinforcer.jpg", effects: { repairFragile: 1, shield: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Patch Drone", cost: 4, isClear: true, desc: "Clear 1 here + 1 in neighbor", art: "assets/card_nano.jpg", effects: { clear: 1, splashClear: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Patch Drone", cost: 4, isClear: true, desc: "Clear 1 here + 1 in neighbor", art: "assets/card_drone.jpg", effects: { clear: 1, splashClear: 1 } })),
   // One-Shot Exhaust Super Cards
-  { name: "Orbital Drop", exhaust: true, cost: 4, desc: "+3 Shields here (Exhausts!)", art: "assets/card_3.jpg", effects: { shield: 3 } },
-  { name: "Hyper-Drive", exhaust: true, cost: 4, desc: "Move 5, +1 Swap (Exhausts!)", art: "assets/card_1.jpg", effects: { move: 5, swap: 1 } },
+  { name: "Orbital Drop", exhaust: true, cost: 4, desc: "+3 Shields here (Exhausts!)", art: "assets/card_orbital.jpg", effects: { shield: 3 } },
+  { name: "Hyper-Drive", exhaust: true, cost: 4, desc: "Move 5, +1 Swap (Exhausts!)", art: "assets/card_hyperdrive.jpg", effects: { move: 5, swap: 1 } },
   // Black Market (High power + Risk!)
-  { name: "Smuggler's Rig", blackMarket: true, cost: 2, desc: "+2 Energy, next buy → TOP of draw pile — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 2, topDeckNextBuy: 1, selfThreat: 1 } },
+  { name: "Smuggler's Rig", blackMarket: true, cost: 2, desc: "+2 Energy, next buy → TOP of draw pile — +1 Threat here!", art: "assets/card_rig.jpg", effects: { energy: 2, topDeckNextBuy: 1, selfThreat: 1 } },
   { name: "Overload Syphon", blackMarket: true, cost: 3, desc: "+3 Energy, Draw 1 — +1 Threat here!", art: "assets/card_bm_syphon.jpg", effects: { energy: 3, draw: 1, selfThreat: 1 } },
   { name: "Volatile Laser", blackMarket: true, cost: 3, isClear: true, desc: "Clear 3 — +1 Threat to neighbor!", art: "assets/card_bm_laser.jpg", effects: { clear: 3, neighborThreat: 1 } },
   { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_bm_jump.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
@@ -237,6 +237,8 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     return {
       idx,
       peerId: p.peerId,
+      clientToken: p.clientToken || null,
+      disconnected: false,
       name: p.name || `Player ${idx + 1}`,
       role,
       roomIdx: bridgeIdx,
@@ -306,7 +308,7 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     skipThreatThisTurn: false,
     sealedRoomIdx: null,
     lastHint: "",
-    turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false },
+    turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, qmDiscountUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false },
     log: [{ text: "Mission started! Survive Act 1 together.", cls: "" }]
   };
   _activeState = state;
@@ -467,7 +469,7 @@ function getCardTooltip(card, state) {
 function getMarketCardCost(state, player, card) {
   const myRoom = state.rooms[player.roomIdx];
   const inArmory = myRoom && !myRoom.breached && myRoom.id === "armory" && card.isClear;
-  const isQM = player.role === "quartermaster";
+  const isQM = player.role === "quartermaster" && !state.turnPool.qmDiscountUsed;
   const isSmugglerBM = player.role === "smuggler" && card.blackMarket;
   const discount = (inArmory || isQM || isSmugglerBM) ? 1 : 0; // Room & character discounts do not stack
   return Math.max(1, card.cost - discount);
@@ -1289,7 +1291,7 @@ function advanceTurn(state) {
   }
 
   const nextP = state.players[state.turnIndex];
-  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
+  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, qmDiscountUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
   if (nextP.permMoveBonus) {
     const cyc = nextP.permCycle || 0;
     const labels = ["+1 Move", "+1 Clear", "+1 Shield", "+1 Energy", "+1 Card Draw"];
@@ -1424,6 +1426,11 @@ function applyAction(state, seatIdx, action) {
     const cost = getMarketCardCost(state, p, card);
     if (pool.energy < cost) return false;
     pool.energy -= cost;
+    const myRoom = state.rooms[p.roomIdx];
+    const inArmory = myRoom && !myRoom.breached && myRoom.id === "armory" && card.isClear;
+    if (p.role === "quartermaster" && !pool.qmDiscountUsed && !inArmory) {
+      pool.qmDiscountUsed = true;
+    }
     if (pool.topDeckNextBuy) {
       pool.topDeckNextBuy = false;
       p.deck.unshift(card);
@@ -1562,7 +1569,7 @@ function applyAction(state, seatIdx, action) {
           targetRoom.threat -= 1;
           pool.clearedThisTurn += 1;
           trackAgenda(state, p, "responder");
-          if (p.role === "tactician" && pool.clearedThisTurn === 2) {
+          if (p.role === "tactician" && pool.clearedThisTurn === 1) {
             pool.energy += 1;
             addLog(state, `Tactician bonus: +1 Energy!`);
           }
@@ -1645,7 +1652,7 @@ function applyAction(state, seatIdx, action) {
     if (room.action === "medbay" && pool.energy >= 1 && room.threat > 0) {
       pool.energy -= 1; room.threat -= 1; pool.roomUsed = true; pool.clearedThisTurn += 1;
       trackAgenda(state, p, "responder");
-      if (p.role === "tactician" && pool.clearedThisTurn === 2) pool.energy += 1;
+      if (p.role === "tactician" && pool.clearedThisTurn === 1) pool.energy += 1;
       addLog(state, `${p.name} used Medbay to clear 1 Threat.`);
       return true;
     }
@@ -1896,8 +1903,9 @@ function sendAction(action) {
 
 function broadcastState() {
   if (net.mode !== "host") return;
+  net.conns = net.conns.filter(c => c && c.open);
   for (const c of net.conns) {
-    if (c.open) c.send({ type: "state", state: G });
+    try { c.send({ type: "state", state: G }); } catch (_) {}
   }
 }
 
@@ -1971,7 +1979,10 @@ function renderGame() {
     pips.appendChild(d);
   }
   document.getElementById("collapse-count").textContent = `${G.collapse} / ${G.maxCollapse}`;
-  document.getElementById("turn-indicator").textContent = G.winner ? `WINNER: ${G.winner}` : `Turn: ${G.players[G.turnIndex].name}`;
+  const activeP = G.players[G.turnIndex];
+  document.getElementById("turn-indicator").textContent = G.winner
+    ? `WINNER: ${G.winner}`
+    : `Turn: ${activeP.name}${activeP.disconnected ? " (Offline)" : ""}`;
   document.getElementById("btn-restart").classList.toggle("hidden", net.mode === "client");
 
   // Market
@@ -2333,15 +2344,34 @@ function renderGame() {
   stasisBtn.textContent = G.stasisUsed ? "🛑 Stasis (Used)" : "🛑 Stasis (3⚡+💀)";
   document.getElementById("btn-end-turn").disabled = !isMyTurn;
 
-  document.getElementById("draw-pile-count").textContent = me.deck.length;
-  document.getElementById("discard-pile-count").textContent = me.discard.length;
+  const drawEl = document.getElementById("draw-pile-count");
+  const discardEl = document.getElementById("discard-pile-count");
+  drawEl.textContent = me.deck.length;
+  discardEl.textContent = me.discard.length;
+  if (window._prevDrawLen !== undefined && window._prevDrawLen !== me.deck.length) {
+    const box = drawEl.closest(".pile-box");
+    if (box) { box.classList.remove("pile-pulse"); void box.offsetWidth; box.classList.add("pile-pulse"); }
+  }
+  if (window._prevDiscardLen !== undefined && window._prevDiscardLen !== me.discard.length) {
+    const box = discardEl.closest(".pile-box");
+    if (box) { box.classList.remove("pile-pulse"); void box.offsetWidth; box.classList.add("pile-pulse"); }
+  }
+  window._prevDrawLen = me.deck.length;
+  window._prevDiscardLen = me.discard.length;
+
+  const handKey = `${G.matchId}-${G.round}-${G.turnIndex}-${mySeat}`;
+  const isNewHandTurn = window._lastHandKey !== handKey;
+  const prevHandLen = window._prevHandLen || 0;
+  window._lastHandKey = handKey;
+  window._prevHandLen = me.hand.length;
 
   const handEl = document.getElementById("hand-cards");
   handEl.innerHTML = "";
   me.hand.forEach((c, idx) => {
     const cardEl = document.createElement("div");
-    cardEl.className = "hand-card" + (c.blackMarket ? " black-market" : "");
-    cardEl.style.animationDelay = `${idx * 35}ms`;
+    const isNewCard = isNewHandTurn || idx >= prevHandLen;
+    cardEl.className = "hand-card" + (c.blackMarket ? " black-market" : "") + (isNewCard ? " card-new" : "");
+    if (isNewCard) cardEl.style.animationDelay = `${(isNewHandTurn ? idx : idx - prevHandLen) * 40}ms`;
     cardEl.setAttribute("data-tip", getCardTooltip(c, G));
     cardEl.innerHTML = `
       <img src="${c.art}" alt="${c.name}" />
@@ -2444,6 +2474,7 @@ function renderGame() {
   // End-of-Game Result Pop-Up
   if (G.winner && window._shownEndFor !== G.matchId) {
     window._shownEndFor = G.matchId;
+    recordMatchResult(G);
     const fac = FACTIONS[G.faction];
     const isLoss = G.winner.startsWith("THE STATION");
     const stationSaved = G.winner.startsWith("TEAM VICTORY") || G.winner.startsWith("FLAWLESS");
@@ -2484,6 +2515,19 @@ document.getElementById("btn-local-test").onclick = () => {
   renderGame();
 };
 
+function getClientToken() {
+  try {
+    let tok = sessionStorage.getItem("sector9_client_token");
+    if (!tok) {
+      tok = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      sessionStorage.setItem("sector9_client_token", tok);
+    }
+    return tok;
+  } catch (_) {
+    return null;
+  }
+}
+
 document.getElementById("btn-create-lobby").onclick = () => {
   const name = document.getElementById("host-name").value.trim() || "Host";
   const picked = document.getElementById("host-role").value || "engineer";
@@ -2501,14 +2545,53 @@ document.getElementById("btn-create-lobby").onclick = () => {
     renderLobby();
   });
 
+  net.peer.on("disconnected", () => {
+    setTimeout(() => {
+      if (net.peer && !net.peer.destroyed) {
+        try { net.peer.reconnect(); } catch (_) {}
+      }
+    }, 1500);
+  });
+
   net.peer.on("connection", (conn) => {
     net.conns.push(conn);
     conn.on("data", (msg) => {
-      if (msg.type === "join" && !G && net.lobbyPlayers.length < 4) {
-        const roles = ["engineer", "medic", "pilot", "tactician"];
-        net.lobbyPlayers.push({ peerId: conn.peer, name: msg.name, role: roles[net.lobbyPlayers.length] });
-        renderLobby();
-        net.conns.forEach(c => c.open && c.send({ type: "lobby", players: net.lobbyPlayers }));
+      if (msg.type === "ping") {
+        if (conn.open) try { conn.send({ type: "pong" }); } catch (_) {}
+        return;
+      }
+      if (msg.type === "join") {
+        if (!G) {
+          const existing = msg.clientToken ? net.lobbyPlayers.find(x => x.clientToken === msg.clientToken) : null;
+          if (existing) {
+            existing.peerId = conn.peer;
+            existing.name = msg.name || existing.name;
+            renderLobby();
+            net.conns.forEach(c => c.open && c.send({ type: "lobby", players: net.lobbyPlayers }));
+          } else if (net.lobbyPlayers.length < 4) {
+            const roles = ["engineer", "medic", "pilot", "tactician"];
+            net.lobbyPlayers.push({ peerId: conn.peer, clientToken: msg.clientToken || null, name: msg.name, role: roles[net.lobbyPlayers.length] });
+            renderLobby();
+            net.conns.forEach(c => c.open && c.send({ type: "lobby", players: net.lobbyPlayers }));
+          } else {
+            try { conn.send({ type: "joinError", message: "Lobby is full (4/4)." }); } catch (_) {}
+          }
+        } else {
+          const match = G.players.find(p =>
+            (msg.clientToken && p.clientToken === msg.clientToken) ||
+            (p.disconnected && p.name.toLowerCase() === String(msg.name || "").toLowerCase())
+          );
+          if (match) {
+            match.peerId = conn.peer;
+            match.disconnected = false;
+            addLog(G, `🔄 ${match.name} reconnected!`);
+            try { conn.send({ type: "state", state: G }); } catch (_) {}
+            broadcastState();
+            renderGame();
+          } else {
+            try { conn.send({ type: "joinError", message: "Match already in progress." }); } catch (_) {}
+          }
+        }
       } else if (msg.type === "pickRole" && !G) {
         const lp = net.lobbyPlayers.find(x => x.peerId === conn.peer);
         if (lp && ROLES[msg.role]) {
@@ -2524,6 +2607,28 @@ document.getElementById("btn-create-lobby").onclick = () => {
         }
       }
     });
+
+    const handleDisconnect = () => {
+      net.conns = net.conns.filter(c => c !== conn);
+      if (G) {
+        const p = G.players.find(pl => pl.peerId === conn.peer);
+        if (p && !p.disconnected) {
+          p.disconnected = true;
+          addLog(G, `⚠️ ${p.name} disconnected (waiting for reconnect...)`, "threat");
+          broadcastState();
+          renderGame();
+        }
+      } else {
+        const before = net.lobbyPlayers.length;
+        net.lobbyPlayers = net.lobbyPlayers.filter(lp => lp.peerId !== conn.peer);
+        if (net.lobbyPlayers.length !== before) {
+          renderLobby();
+          net.conns.forEach(c => c.open && c.send({ type: "lobby", players: net.lobbyPlayers }));
+        }
+      }
+    };
+    conn.on("close", handleDisconnect);
+    conn.on("error", handleDisconnect);
   });
 
   net.peer.on("error", (err) => {
@@ -2531,24 +2636,44 @@ document.getElementById("btn-create-lobby").onclick = () => {
   });
 };
 
-document.getElementById("btn-join-lobby").onclick = () => {
-  const name = document.getElementById("join-name").value.trim() || "Crew";
-  const code = document.getElementById("join-code").value.trim().toUpperCase();
-  if (!code) return;
+let clientReconnectTimer = null;
+let clientHeartbeatTimer = null;
+let clientRetryCount = 0;
+
+function connectClientToHost(code, name, isAutoRetry = false) {
+  if (clientReconnectTimer) { clearTimeout(clientReconnectTimer); clientReconnectTimer = null; }
+  if (clientHeartbeatTimer) { clearInterval(clientHeartbeatTimer); clientHeartbeatTimer = null; }
+  if (net.peer && !net.peer.destroyed) { try { net.peer.destroy(); } catch (_) {} }
+
   net.mode = "client";
+  net.lobbyCode = code;
   net.peer = new Peer();
+  const errEl = document.getElementById("lobby-error");
+  if (isAutoRetry && errEl) errEl.textContent = `Reconnecting to ${code} (attempt ${clientRetryCount}/10)...`;
 
   net.peer.on("open", (id) => {
     net.myPeerId = id;
-    const conn = net.peer.connect(`sector9-${code}`);
+    const conn = net.peer.connect(`sector9-${code}`, { reliable: true });
     net.hostConn = conn;
     conn.on("open", () => {
+      clientRetryCount = 0;
+      if (errEl) errEl.textContent = "";
+      try { sessionStorage.setItem("sector9_client_session", JSON.stringify({ code, name })); } catch (_) {}
       document.getElementById("lobby-start-panel").classList.add("hidden");
       document.getElementById("lobby-waiting-panel").classList.remove("hidden");
       document.getElementById("display-lobby-code").textContent = code;
-      conn.send({ type: "join", name });
+      conn.send({ type: "join", name, clientToken: getClientToken() });
+      clientHeartbeatTimer = setInterval(() => {
+        if (conn.open) try { conn.send({ type: "ping" }); } catch (_) {}
+      }, 10000);
     });
     conn.on("data", (msg) => {
+      if (msg.type === "pong") return;
+      if (msg.type === "joinError") {
+        clientRetryCount = 99;
+        if (errEl) errEl.textContent = msg.message || "Could not join lobby.";
+        return;
+      }
       if (msg.type === "lobby") {
         net.lobbyPlayers = msg.players;
         renderLobby();
@@ -2557,12 +2682,44 @@ document.getElementById("btn-join-lobby").onclick = () => {
         renderGame();
       }
     });
+    conn.on("close", () => {
+      if (clientHeartbeatTimer) { clearInterval(clientHeartbeatTimer); clientHeartbeatTimer = null; }
+      if (clientRetryCount < 10) {
+        clientRetryCount += 1;
+        const hintEl = document.getElementById("action-hint");
+        if (hintEl && G) hintEl.textContent = `⚠️ Connection lost — reconnecting (${clientRetryCount}/10)...`;
+        if (errEl) errEl.textContent = `⚠️ Connection lost — reconnecting (${clientRetryCount}/10)...`;
+        clientReconnectTimer = setTimeout(() => connectClientToHost(code, name, true), 3000);
+      }
+    });
   });
 
   net.peer.on("error", (err) => {
-    document.getElementById("lobby-error").textContent = `Could not join lobby: ${err.type}`;
+    if (errEl) errEl.textContent = `Could not join lobby: ${err.type}`;
+    if (clientRetryCount > 0 && clientRetryCount < 10) {
+      clientRetryCount += 1;
+      clientReconnectTimer = setTimeout(() => connectClientToHost(code, name, true), 3000);
+    }
   });
+}
+
+document.getElementById("btn-join-lobby").onclick = () => {
+  const name = document.getElementById("join-name").value.trim() || "Crew";
+  const code = document.getElementById("join-code").value.trim().toUpperCase();
+  if (!code) return;
+  clientRetryCount = 0;
+  connectClientToHost(code, name, false);
 };
+
+// Pre-fill previous client session if page refreshed mid-match
+try {
+  const prev = JSON.parse(sessionStorage.getItem("sector9_client_session") || "null");
+  if (prev && prev.code && prev.name) {
+    document.getElementById("join-name").value = prev.name;
+    document.getElementById("join-code").value = prev.code;
+    document.getElementById("lobby-error").textContent = `Previous session (${prev.code}) found — click Join Lobby to reconnect.`;
+  }
+} catch (_) {}
 
 document.getElementById("btn-start-game").onclick = () => {
   const faction = document.getElementById("select-faction").value;
@@ -2756,6 +2913,75 @@ document.getElementById("btn-restart").onclick = () => {
     renderGame();
   };
 };
+
+function loadCareerStats() {
+  try {
+    const raw = localStorage.getItem("sectorNineCareerStats");
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return { gamesPlayed: 0, wins: 0, losses: 0, currentStreak: 0, bestStreak: 0, highestRound: 0, roleWins: {}, factionWins: {} };
+}
+
+function saveCareerStats(stats) {
+  try { localStorage.setItem("sectorNineCareerStats", JSON.stringify(stats)); } catch (_) {}
+}
+
+function recordMatchResult(state) {
+  const stats = loadCareerStats();
+  const isLoss = state.winner.startsWith("THE STATION");
+  stats.gamesPlayed = (stats.gamesPlayed || 0) + 1;
+  stats.highestRound = Math.max(stats.highestRound || 0, state.round || 0);
+  if (isLoss) {
+    stats.losses = (stats.losses || 0) + 1;
+    stats.currentStreak = 0;
+  } else {
+    stats.wins = (stats.wins || 0) + 1;
+    stats.currentStreak = (stats.currentStreak || 0) + 1;
+    stats.bestStreak = Math.max(stats.bestStreak || 0, stats.currentStreak);
+    const me = state.players[getMySeat()];
+    if (me && me.role) {
+      stats.roleWins = stats.roleWins || {};
+      stats.roleWins[me.role] = (stats.roleWins[me.role] || 0) + 1;
+    }
+    if (state.faction) {
+      stats.factionWins = stats.factionWins || {};
+      stats.factionWins[state.faction] = (stats.factionWins[state.faction] || 0) + 1;
+    }
+  }
+  saveCareerStats(stats);
+}
+
+function openCareerStatsModal() {
+  const s = loadCareerStats();
+  const winRate = s.gamesPlayed > 0 ? Math.round((s.wins / s.gamesPlayed) * 100) : 0;
+  const roleRows = Object.entries(ROLES).map(([k, r]) =>
+    `<div style="display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid rgba(148,163,184,0.12);"><span style="color:${r.color};font-weight:600;">${r.name}</span><span>${(s.roleWins && s.roleWins[k]) || 0} wins</span></div>`
+  ).join("");
+  const facRows = Object.entries(FACTIONS).map(([k, f]) =>
+    `<div style="display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid rgba(148,163,184,0.12);"><span>${f.name}</span><span>${(s.factionWins && s.factionWins[k]) || 0} wins</span></div>`
+  ).join("");
+  document.getElementById("modal-title").textContent = "SECTOR NINE — Career Stats";
+  document.getElementById("modal-body").innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;text-align:center;">
+      <div style="background:rgba(15,23,42,0.7);padding:8px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#38bdf8;">${s.gamesPlayed}</div><div style="font-size:0.72rem;color:#94a3b8;">Missions</div></div>
+      <div style="background:rgba(15,23,42,0.7);padding:8px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#4ade80;">${s.wins} (${winRate}%)</div><div style="font-size:0.72rem;color:#94a3b8;">Wins</div></div>
+      <div style="background:rgba(15,23,42,0.7);padding:8px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#fbbf24;">${s.currentStreak} / ${s.bestStreak}</div><div style="font-size:0.72rem;color:#94a3b8;">Streak / Best</div></div>
+    </div>
+    <p style="font-size:0.8rem;color:#cbd5e1;margin-bottom:10px;">Longest Survival: <strong>${s.highestRound}</strong> round(s)</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:0.78rem;margin-bottom:12px;">
+      <div><h4 style="margin-bottom:4px;color:#94a3b8;">Wins by Role</h4>${roleRows}</div>
+      <div><h4 style="margin-bottom:4px;color:#94a3b8;">Factions Defeated</h4>${facRows}</div>
+    </div>
+    <button id="btn-reset-stats" class="btn small danger" style="width:100%;">Reset Career Stats</button>
+  `;
+  document.getElementById("modal-overlay").classList.remove("hidden");
+  document.getElementById("btn-reset-stats").onclick = () => {
+    saveCareerStats({ gamesPlayed: 0, wins: 0, losses: 0, currentStreak: 0, bestStreak: 0, highestRound: 0, roleWins: {}, factionWins: {} });
+    openCareerStatsModal();
+  };
+}
+
+document.getElementById("btn-stats").onclick = openCareerStatsModal;
 
 document.getElementById("btn-rules").onclick = () => {
   document.getElementById("modal-title").textContent = "SECTOR NINE — Quick Rules";
