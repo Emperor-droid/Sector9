@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SECTOR NINE — Sci-Fi Co-op & Escape Deckbuilder</title>
+  <title>SECTOR NINE — Sci-Fi Co-op &amp; Escape Deckbuilder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -31,14 +34,16 @@
           </select>
           <button id="btn-create-lobby" class="btn primary">Create Lobby Code</button>
           <div style="display:flex;gap:6px;align-items:center;">
-            <select id="local-player-count" style="width:90px;margin-bottom:0;">
-              <option value="1">1 Player (Solo)</option>
+            <select id="local-player-count" style="width:130px;margin-bottom:0;">
+              <option value="1">1P (1-Crew Solo)</option>
+              <option value="solo2" selected>1P (2-Crew Tactical)</option>
               <option value="2">2 Players</option>
-              <option value="3" selected>3 Players</option>
+              <option value="3">3 Players</option>
               <option value="4">4 Players</option>
             </select>
             <button id="btn-local-test" class="btn secondary" style="flex:1;">Local Test (Hotseat)</button>
           </div>
+          <button id="btn-tutorial" class="btn accent" style="margin-top:4px;">🎓 Play Guided Tutorial (90s)</button>
         </div>
 
         <div class="panel-box">
@@ -89,6 +94,15 @@
               <option value="endless">Endless Survival (Survive as many rounds as possible)</option>
             </select>
           </div>
+          <div class="option-group" style="margin-top:8px;">
+            <label>Challenge Mutators (Optional)</label>
+            <div id="mutator-list" class="mutator-grid">
+              <label class="mutator-chip"><input type="checkbox" value="volatile_core" /> Volatile Core (Reactor starts at 1)</label>
+              <label class="mutator-chip"><input type="checkbox" value="blackout_market" /> Blackout Market (More Black Market)</label>
+              <label class="mutator-chip"><input type="checkbox" value="double_surge" /> Double Surge (+1 Threat Rd 1)</label>
+              <label class="mutator-chip"><input type="checkbox" value="blitz_start" /> Blitz Start (+1 Module on Turn 1)</label>
+            </div>
+          </div>
         </div>
 
         <div id="lobby-players-list" class="players-list"></div>
@@ -121,6 +135,7 @@
       <div class="top-right">
         <span id="turn-indicator" class="turn-pill">Turn: Player 1</span>
         <button id="btn-sound" class="btn small" title="Toggle Sound Effects">🔊 SFX</button>
+        <button id="btn-music" class="btn small" title="Toggle Ambient Synth Music">🎵 Music: OFF</button>
         <button id="btn-tips" class="btn small" title="Toggle Hover Tooltips">💬 Tips: ON</button>
         <button id="btn-restart" class="btn small accent">Restart</button>
         <button id="btn-stats" class="btn small" title="Career Stats &amp; Win Streaks">🏆 Stats</button>
@@ -142,6 +157,7 @@
       <!-- CENTER: 6x4 STATION GRID -->
       <section class="board-area">
         <div id="action-hint" class="action-hint">Play cards from your hand, then click rooms to Move, Clear, or Swap.</div>
+        <div id="tutorial-banner" class="tutorial-banner hidden"></div>
         <div id="threat-toast" class="threat-toast hidden"></div>
         <div id="station-grid" class="station-grid"></div>
       </section>
@@ -169,6 +185,7 @@
         <div class="player-id">
           <span id="my-role-badge" class="role-chip">Engineer</span>
           <span id="my-passive-text" class="passive-tip"></span>
+          <div id="active-modules-bar" class="modules-bar"></div>
         </div>
         <div class="resource-pool">
           <div class="res-pill energy" data-tip="Energy (⚡): Spend in the Station Market (left) or on Energy room powers (Medbay, Hydroponics, Lab, Engines, Stasis).">⚡ <span id="res-energy">0</span> Energy</div>

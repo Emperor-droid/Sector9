@@ -71,6 +71,57 @@ function playSfx(kind) {
   } catch (_) {}
 }
 
+let musicEnabled = false;
+let _musicTimer = null;
+let _musicStep = 0;
+function stopAmbientMusic() {
+  if (_musicTimer) { clearInterval(_musicTimer); _musicTimer = null; }
+}
+function startAmbientMusic() {
+  stopAmbientMusic();
+  if (!musicEnabled) return;
+  const playPulse = () => {
+    if (!musicEnabled) return;
+    try {
+      if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (_audioCtx.state === "suspended") _audioCtx.resume();
+      const ctx = _audioCtx;
+      const now = ctx.currentTime;
+      const isAct2 = G && G.act === 2;
+      const notes = isAct2 ? [110, 130.81, 146.83, 103.83] : [98, 110, 146.83, 130.81];
+      const freq = notes[_musicStep % notes.length];
+      _musicStep += 1;
+
+      const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = isAct2 ? "sawtooth" : "sine";
+      sub.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now);
+      sub.frequency.setValueAtTime(freq * 0.5, now);
+
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(isAct2 ? 420 : 280, now);
+
+      const dur = isAct2 ? 0.9 : 1.7;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(isAct2 ? 0.032 : 0.025, now + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      osc.connect(filter);
+      sub.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now); sub.start(now);
+      osc.stop(now + dur + 0.05); sub.stop(now + dur + 0.05);
+    } catch (_) {}
+  };
+  playPulse();
+  _musicTimer = setInterval(playPulse, (G && G.act === 2) ? 950 : 1800);
+}
+
 const ROOM_TEMPLATES = [
   { id: "bridge", name: "Bridge", art: "assets/room_0.jpg", rule: "Starting Room." },
   { id: "reactor", name: "Reactor Core", art: "assets/room_1.jpg", rule: "+2 Collapse | 2+: Brownout/Pulse" },
@@ -158,12 +209,43 @@ function shuffle(arr) {
   return a;
 }
 
+const SHIP_MODULES = [
+  { id: "nanite_recycler", name: "Nanite Recycler", desc: "2nd Threat Clear each turn grants +1 Shield here." },
+  { id: "kinetic_cap", name: "Kinetic Capacitor", desc: "1st Move each turn grants +1⚡ Energy." },
+  { id: "overcharge_coil", name: "Overcharge Coil", desc: "Playing an Exhaust card draws 1 card." },
+  { id: "aegis_grid", name: "Aegis Matrix", desc: "Start each turn with +1 Shield in your room." },
+  { id: "bm_tuner", name: "Smuggler Tuner", desc: "Black Market cards cost -1⚡ (min 1)." },
+  { id: "telemetry_hub", name: "Telemetry Hub", desc: "Gain +1⚡ Energy at the start of every turn." }
+];
+
+function hasModule(state, id) {
+  return (state.modules || []).some(m => m.id === id);
+}
+
 function makeStarterDeck(roleKey) {
+  const power = () => ({ name: "Power Cell", starter: true, desc: "+1 Energy", art: "assets/card_0.jpg", effects: { energy: 1 } });
+  const patch = () => ({ name: "Patch Kit", starter: true, desc: "Clear 1 Threat", art: "assets/card_2.jpg", effects: { clear: 1 } });
+  const thrust = () => ({ name: "Thruster", starter: true, desc: "Move 1 room", art: "assets/card_1.jpg", effects: { move: 1 } });
+  const shield = () => ({ name: "Deflector", starter: true, desc: "Place 1 Shield", art: "assets/card_3.jpg", effects: { shield: 1 } });
+  const shift = () => ({ name: "Micro-Shift", starter: true, desc: "+1 Swap", art: "assets/card_docking.jpg", effects: { swap: 1 } });
+
+  const roleExtras = {
+    engineer: [shield(), power()],
+    medic: [patch(), thrust()],
+    pilot: [thrust(), thrust()],
+    tactician: [patch(), patch()],
+    hacker: [power(), thrust()],
+    quartermaster: [power(), power()],
+    smuggler: [power(), thrust()],
+    navigator: [thrust(), shift()]
+  };
+
   const deck = [
-    ...Array(4).fill(null).map(() => ({ name: "Power Cell", starter: true, desc: "+1 Energy", art: "assets/card_0.jpg", effects: { energy: 1 } })),
-    ...Array(2).fill(null).map(() => ({ name: "Patch Kit", starter: true, desc: "Clear 1 Threat", art: "assets/card_2.jpg", effects: { clear: 1 } })),
-    ...Array(2).fill(null).map(() => ({ name: "Thruster", starter: true, desc: "Move 1 room", art: "assets/card_1.jpg", effects: { move: 1 } })),
-    { name: "Deflector", starter: true, desc: "Place 1 Shield", art: "assets/card_3.jpg", effects: { shield: 1 } },
+    power(), power(), power(),
+    patch(), patch(),
+    thrust(),
+    shield(),
+    ...(roleExtras[roleKey] || [power(), thrust()]),
     { ...ROLES[roleKey].sig }
   ];
   return shuffle(deck);
@@ -206,7 +288,7 @@ function generateStationCells() {
   return chosen;
 }
 
-function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode = "standard") {
+function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode = "standard", mutators = [], tacticalSolo = false) {
   const cells = generateStationCells();
   const rooms = shuffle(ROOM_TEMPLATES).map((r, idx) => ({
     ...r,
@@ -268,7 +350,10 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
   const lockdowns = Array(1).fill(null).map(() => ({ type: "lockdown", name: "Corridor Lockdown" }));
   const threatDeck = shuffle([...roomThreats, ...drifts, ...shears, ...surges, ...fractures, ...lockdowns]);
 
-  const marketDeck = shuffle(MARKET_CARDS);
+  const extraBM = mutators.includes("blackout_market")
+    ? MARKET_CARDS.filter(c => c.blackMarket).slice(0, 3).map(c => ({ ...c }))
+    : [];
+  const marketDeck = shuffle([...MARKET_CARDS, ...extraBM]);
   const market = marketDeck.splice(0, 6);
 
   const maxCollapse = pCount === 1 ? 7 : (pCount === 2 ? 7 : (pCount === 4 ? 11 : 9));
@@ -280,6 +365,10 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     act: 1,
     round: 1,
     turnIndex: 0,
+    tacticalSolo,
+    mutators,
+    modules: [],
+    pendingModuleDraft: mutators.includes("blitz_start") ? shuffle(SHIP_MODULES).slice(0, 3) : null,
     collapse: 0,
     maxCollapse,
     act2Trigger,
@@ -378,6 +467,18 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     ovRm.overloadedOnce = true;
     addLog(state, `Lv6 Nightmare Protocol: ${ovRm.name} starts ⚠1x Overloaded Once!`, "threat");
   }
+  if (mutators.includes("volatile_core")) {
+    const reactor = state.rooms.find(r => r.id === "reactor");
+    if (reactor) {
+      reactor.threat = Math.max(reactor.threat, 1);
+      addLog(state, `☢️ Mutator — Volatile Core: Reactor Core starts at 1 ${tTerm(state)}!`, "threat");
+    }
+  }
+  if (mutators.includes("double_surge") && nonBridge.length > 0) {
+    const pick = nonBridge[Math.floor(Math.random() * nonBridge.length)];
+    addThreatToRoom(state, pick.gridIdx, new Set());
+    addLog(state, `☣️ Mutator — Double Surge: Extra ${tTerm(state)} in ${pick.name}!`, "threat");
+  }
   state.boardEvents = [];
   return state;
 }
@@ -470,7 +571,7 @@ function getMarketCardCost(state, player, card) {
   const myRoom = state.rooms[player.roomIdx];
   const inArmory = myRoom && !myRoom.breached && myRoom.id === "armory" && card.isClear;
   const isQM = player.role === "quartermaster" && !state.turnPool.qmDiscountUsed;
-  const isSmugglerBM = player.role === "smuggler" && card.blackMarket;
+  const isSmugglerBM = (player.role === "smuggler" || hasModule(state, "bm_tuner")) && card.blackMarket;
   const discount = (inArmory || isQM || isSmugglerBM) ? 1 : 0; // Room & character discounts do not stack
   return Math.max(1, card.cost - discount);
 }
@@ -873,6 +974,10 @@ function swapRooms(state, idxA, idxB) {
 function triggerFracture(state) {
   state.act = 2;
   state.act2TriggerRound = state.round;
+  if (!state.pendingModuleDraft && (state.modules || []).length < 3) {
+    const avail = SHIP_MODULES.filter(m => !hasModule(state, m.id));
+    if (avail.length > 0) state.pendingModuleDraft = shuffle(avail).slice(0, 3);
+  }
   for (const p of state.players) {
     if (!p.escaped) {
       drawCardsForPlayer(p, 2);
@@ -1291,7 +1396,14 @@ function advanceTurn(state) {
   }
 
   const nextP = state.players[state.turnIndex];
-  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, qmDiscountUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
+  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, qmDiscountUsed: false, kineticUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
+  if (hasModule(state, "telemetry_hub")) {
+    state.turnPool.energy += 1;
+    addLog(state, `📡 Telemetry Hub: +1⚡ Energy!`);
+  }
+  if (hasModule(state, "aegis_grid") && !state.rooms[nextP.roomIdx].breached) {
+    placeShieldInRoom(state, nextP.roomIdx, "Aegis Matrix", nextP);
+  }
   if (nextP.permMoveBonus) {
     const cyc = nextP.permCycle || 0;
     const labels = ["+1 Move", "+1 Clear", "+1 Shield", "+1 Energy", "+1 Card Draw"];
@@ -1337,6 +1449,16 @@ function applyAction(state, seatIdx, action) {
     return true;
   }
 
+  if (action.type === "pickModule") {
+    if (!state.pendingModuleDraft || !state.pendingModuleDraft[action.modIdx]) return false;
+    const mod = state.pendingModuleDraft[action.modIdx];
+    state.modules = state.modules || [];
+    state.modules.push(mod);
+    state.pendingModuleDraft = null;
+    addLog(state, `🧩 Installed Ship Module: ${mod.name} (${mod.desc})`, "act2");
+    return true;
+  }
+
   if (action.type === "forcedDiscard") {
     if (!p.pendingDiscard || p.pendingDiscard <= 0 || !p.hand[action.cardIdx]) return false;
     p.pendingDiscard -= 1;
@@ -1351,7 +1473,13 @@ function applyAction(state, seatIdx, action) {
     const card = p.hand.splice(action.handIdx, 1)[0];
     if (!card) return false;
     if (!card.exhaust) p.discard.push(card);
-    else addLog(state, `⚡ ${card.name} was Exhausted (removed from game)!`);
+    else {
+      addLog(state, `⚡ ${card.name} was Exhausted (removed from game)!`);
+      if (hasModule(state, "overcharge_coil")) {
+        drawCardsForPlayer(p, 1);
+        addLog(state, `🔋 Overcharge Coil: Exhausting ${card.name} drew 1 card!`);
+      }
+    }
     if (card.effects.energy) pool.energy += card.effects.energy;
     if (card.effects.move) pool.move += card.effects.move;
     if (card.effects.clear) pool.clear += card.effects.clear;
@@ -1504,6 +1632,11 @@ function applyAction(state, seatIdx, action) {
       if (!freePilot && pool.move < moveCost) return false;
       if (freePilot) pool.firstMoveFree = false;
       else pool.move -= moveCost;
+      if (hasModule(state, "kinetic_cap") && !pool.kineticUsed) {
+        pool.kineticUsed = true;
+        pool.energy += 1;
+        addLog(state, `⚡ Kinetic Capacitor: 1st Move granted +1 Energy!`);
+      }
 
       if (state.faction === "hive" && targetRoom.threat >= 2 && p.hand.length > 0) {
         p.pendingDiscard = (p.pendingDiscard || 0) + 1;
@@ -1572,6 +1705,9 @@ function applyAction(state, seatIdx, action) {
           if (p.role === "tactician" && pool.clearedThisTurn === 1) {
             pool.energy += 1;
             addLog(state, `Tactician bonus: +1 Energy!`);
+          }
+          if (hasModule(state, "nanite_recycler") && pool.clearedThisTurn === 2) {
+            placeShieldInRoom(state, targetIdx, "Nanite Recycler", p);
           }
           addLog(state, `${p.name} cleared 1 Threat in ${targetRoom.name}.`);
           if (state.faction === "parasite") {
@@ -2085,7 +2221,11 @@ function renderGame() {
     const showHereChoice = isMyTurn && idx === me.roomIdx && !rm.breached && G.turnPool.clear > 0 && hasClearTarget && G.turnPool.shield > 0;
     const showAdjMoveSwap = isMyTurn && adjSet.has(idx) && G.turnPool.swap > 0 && (G.turnPool.move > 0 || (me.role === "pilot" && G.turnPool.firstMoveFree));
 
-    const floatHtml = (G._lastFloat && G._lastFloat.roomId === rm.id && G._lastFloat.seq !== window._shownFloatSeq)
+    const isNewFloat = G._lastFloat && G._lastFloat.roomId === rm.id && G._lastFloat.seq !== window._shownFloatSeq;
+    if (isNewFloat) {
+      tile.classList.add(G._lastFloat.fx || (G._lastFloat.text.includes("Shield") ? "fx-shield" : "fx-clear"));
+    }
+    const floatHtml = isNewFloat
       ? `<div class="room-float-pop" style="color:${G._lastFloat.color};">${G._lastFloat.text}</div>`
       : "";
 
@@ -2326,6 +2466,16 @@ function renderGame() {
   document.getElementById("my-role-badge").textContent = `${me.name} — ${ROLES[me.role].name}`;
   document.getElementById("my-role-badge").style.background = ROLES[me.role].color;
   document.getElementById("my-passive-text").textContent = fmtThreat(ROLES[me.role].passive);
+  const modBar = document.getElementById("active-modules-bar");
+  if (modBar) {
+    modBar.innerHTML = (G.modules || []).map(m =>
+      `<span class="module-badge" data-tip="${m.name}: ${m.desc}">🧩 ${m.name}</span>`
+    ).join("");
+  }
+  if (musicEnabled && window._lastMusicAct !== G.act) {
+    window._lastMusicAct = G.act;
+    startAmbientMusic();
+  }
 
   const myPool = isMyTurn ? G.turnPool : { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, firstMoveFree: false };
   document.getElementById("res-energy").textContent = myPool.energy;
@@ -2450,6 +2600,30 @@ function renderGame() {
     showNextEvent();
   }
 
+  // Ship Module Draft Modal (Act 2 or Blitz Start)
+  if (isMyTurn && G.pendingModuleDraft && G.pendingModuleDraft.length > 0 && document.getElementById("modal-overlay").classList.contains("hidden")) {
+    document.getElementById("modal-title").textContent = "INSTALL SHIP MODULE (CHOOSE 1 OF 3)";
+    document.getElementById("modal-body").innerHTML = `
+      <p style="margin-bottom:10px;">Select a permanent passive Ship Module for the crew:</p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${G.pendingModuleDraft.map((m, i) => `
+          <button class="btn secondary pick-mod-btn" data-mod-idx="${i}" style="text-align:left;padding:10px 12px;">
+            <strong style="color:#38bdf8;">🧩 ${m.name}</strong><br/>
+            <span style="font-size:0.82rem;color:#cbd5e1;text-transform:none;">${m.desc}</span>
+          </button>
+        `).join("")}
+      </div>
+    `;
+    document.getElementById("modal-overlay").classList.remove("hidden");
+    document.querySelectorAll(".pick-mod-btn").forEach(btn => {
+      btn.onclick = () => {
+        const modIdx = parseInt(btn.getAttribute("data-mod-idx"), 10);
+        document.getElementById("modal-overlay").classList.add("hidden");
+        sendAction({ type: "pickModule", modIdx });
+      };
+    });
+  }
+
   // Forced Discard Picker (Solar Flare / Hive Mind)
   if (isMyTurn && me.pendingDiscard > 0 && me.hand.length > 0 && document.getElementById("modal-overlay").classList.contains("hidden")) {
     openCardPicker(`Enemy Effect — Choose 1 Card to Discard (${me.pendingDiscard} left)`, () => true, (cIdx) => {
@@ -2457,8 +2631,36 @@ function renderGame() {
     });
   }
 
+  // Interactive 1-Turn Guided Tutorial Banner
+  const tutBanner = document.getElementById("tutorial-banner");
+  if (tutBanner) {
+    if (G.isTutorial && G.tutorialStep !== undefined && G.tutorialStep < 4 && !G.winner) {
+      const tp = G.turnPool || {};
+      if (G.tutorialStep === 0 && (tp.energy > 0 || tp.move > 0 || tp.clear > 0 || tp.shield > 0)) G.tutorialStep = 1;
+      else if (G.tutorialStep === 1 && (me.discard.length >= 2 || me.roomIdx !== G.rooms.findIndex(r => r.id === "bridge"))) G.tutorialStep = 2;
+      else if (G.tutorialStep === 2 && (tp.passiveUsed || tp.clearedThisTurn > 0)) G.tutorialStep = 3;
+      if (G.round >= 2) G.tutorialStep = 4;
+
+      if (G.tutorialStep < 4) {
+        const steps = [
+          "🎓 Step 1/4: Click a card in your hand below (e.g. Power Cell or Thruster) to load ⚡ Energy or ➤ Move.",
+          "🎓 Step 2/4: Buy a card from the Station Market (left) with ⚡, or click a glowing adjacent room to Move!",
+          "🎓 Step 3/4: Click 'Use Role Power' (bottom-right) or click a room with Threat to Clear it.",
+          "🎓 Step 4/4: Click 'End Turn' (bottom-right) to draw 5 new cards and flip 1 Threat Card!"
+        ];
+        tutBanner.classList.remove("hidden");
+        tutBanner.innerHTML = `<span>${steps[G.tutorialStep]}</span><button id="btn-skip-tut" class="btn small secondary">Skip</button>`;
+        tutBanner.querySelector("#btn-skip-tut").onclick = () => { G.tutorialStep = 4; tutBanner.classList.add("hidden"); };
+      } else {
+        tutBanner.classList.add("hidden");
+      }
+    } else {
+      tutBanner.classList.add("hidden");
+    }
+  }
+
   // Start-of-Game Mission Briefing Pop-Up
-  if (G.matchId && window._shownIntroFor !== G.matchId && !G.winner) {
+  if (G.matchId && window._shownIntroFor !== G.matchId && !G.winner && !G.isTutorial) {
     window._shownIntroFor = G.matchId;
     window._shownEndFor = null;
     const fac = FACTIONS[G.faction];
@@ -2495,23 +2697,42 @@ function renderGame() {
 }
 
 // ---------------- EVENT LISTENERS ----------------
+function getSelectedMutators() {
+  return Array.from(document.querySelectorAll("#mutator-list input:checked")).map(cb => cb.value);
+}
+
+document.getElementById("btn-tutorial").onclick = () => {
+  net.mode = "local";
+  const name = document.getElementById("host-name").value.trim() || "Cadet";
+  const picked = document.getElementById("host-role").value || "engineer";
+  window._seenEventIds = new Set();
+  window._eventQueue = [];
+  G = createInitialGameState([{ peerId: "p1", name: `${name} (Tutorial)`, role: picked }], "hive", 1, "standard", [], false);
+  G.isTutorial = true;
+  G.tutorialStep = 0;
+  renderGame();
+};
+
 document.getElementById("btn-local-test").onclick = () => {
   net.mode = "local";
   const name = document.getElementById("host-name").value.trim() || "Commander";
   const picked = document.getElementById("host-role").value || "engineer";
-  const pCount = parseInt(document.getElementById("local-player-count")?.value || "3", 10);
+  const rawCount = document.getElementById("local-player-count")?.value || "solo2";
+  const isTacticalSolo = rawCount === "solo2";
+  const pCount = isTacticalSolo ? 2 : parseInt(rawCount, 10);
   const others = Object.keys(ROLES).filter(r => r !== picked);
   const botNames = ["Nova", "Vex", "Kael"];
-  const players = [{ peerId: "p1", name: `${name} (P1)`, role: picked }];
+  const players = [{ peerId: "p1", name: isTacticalSolo ? `${name} (Crew 1)` : `${name} (P1)`, role: picked }];
   for (let i = 1; i < pCount; i++) {
-    players.push({ peerId: `p${i + 1}`, name: `${botNames[i - 1]} (P${i + 1})`, role: others[i - 1] });
+    players.push({ peerId: `p${i + 1}`, name: isTacticalSolo ? `${name} (Crew 2)` : `${botNames[i - 1]} (P${i + 1})`, role: others[i - 1] });
   }
   const faction = document.getElementById("select-faction")?.value || "hive";
   const advLevel = parseInt(document.getElementById("select-adv-level")?.value || "1", 10);
   const gameMode = document.getElementById("select-game-mode")?.value || "standard";
+  const mutators = getSelectedMutators();
   window._seenEventIds = new Set();
   window._eventQueue = [];
-  G = createInitialGameState(players, faction, advLevel, gameMode);
+  G = createInitialGameState(players, faction, advLevel, gameMode, mutators, isTacticalSolo);
   renderGame();
 };
 
@@ -2725,9 +2946,10 @@ document.getElementById("btn-start-game").onclick = () => {
   const faction = document.getElementById("select-faction").value;
   const advLevel = parseInt(document.getElementById("select-adv-level")?.value || "1", 10);
   const gameMode = document.getElementById("select-game-mode")?.value || "standard";
+  const mutators = getSelectedMutators();
   window._seenEventIds = new Set();
   window._eventQueue = [];
-  G = createInitialGameState(net.lobbyPlayers, faction, advLevel, gameMode);
+  G = createInitialGameState(net.lobbyPlayers, faction, advLevel, gameMode, mutators, false);
   broadcastState();
   renderGame();
 };
@@ -2740,6 +2962,13 @@ document.getElementById("btn-sound").onclick = () => {
   sfxEnabled = !sfxEnabled;
   try { localStorage.setItem("sector9_sfx", sfxEnabled ? "1" : "0"); } catch (_) {}
   document.getElementById("btn-sound").textContent = sfxEnabled ? "🔊 SFX" : "🔇 Muted";
+};
+
+document.getElementById("btn-music").onclick = () => {
+  musicEnabled = !musicEnabled;
+  document.getElementById("btn-music").textContent = musicEnabled ? "🎵 Music: ON" : "🎵 Music: OFF";
+  if (musicEnabled) startAmbientMusic();
+  else stopAmbientMusic();
 };
 document.getElementById("btn-tips").onclick = () => {
   tipsEnabled = !tipsEnabled;
@@ -2926,11 +3155,25 @@ function saveCareerStats(stats) {
   try { localStorage.setItem("sectorNineCareerStats", JSON.stringify(stats)); } catch (_) {}
 }
 
+const MEDALS = [
+  { id: "first_win", name: "First Escape", desc: "Win your first mission." },
+  { id: "streak_3", name: "Veteran Commander", desc: "Reach a 3-win streak." },
+  { id: "solo_tactician", name: "Solo Tactician", desc: "Win a 2-Crew Tactical Solo mission." },
+  { id: "all_roles", name: "Full Roster", desc: "Win with at least 4 different Roles." },
+  { id: "void_slayer", name: "Void Slayer", desc: "Defeat The Void Leviathan (6★)." },
+  { id: "apex_hunter", name: "Apex Hunter", desc: "Defeat The Stalker (5★)." },
+  { id: "endless_10", name: "Iron Hull", desc: "Survive 10+ rounds in a single run." },
+  { id: "mutator_win", name: "Challenge Accepted", desc: "Win with a Challenge Mutator active." }
+];
+
 function recordMatchResult(state) {
   const stats = loadCareerStats();
   const isLoss = state.winner.startsWith("THE STATION");
   stats.gamesPlayed = (stats.gamesPlayed || 0) + 1;
   stats.highestRound = Math.max(stats.highestRound || 0, state.round || 0);
+  stats.medals = stats.medals || [];
+  const unlock = (id) => { if (!stats.medals.includes(id)) stats.medals.push(id); };
+  if (state.round >= 10) unlock("endless_10");
   if (isLoss) {
     stats.losses = (stats.losses || 0) + 1;
     stats.currentStreak = 0;
@@ -2947,6 +3190,13 @@ function recordMatchResult(state) {
       stats.factionWins = stats.factionWins || {};
       stats.factionWins[state.faction] = (stats.factionWins[state.faction] || 0) + 1;
     }
+    unlock("first_win");
+    if (stats.currentStreak >= 3) unlock("streak_3");
+    if (state.tacticalSolo) unlock("solo_tactician");
+    if (Object.keys(stats.roleWins || {}).length >= 4) unlock("all_roles");
+    if (state.faction === "leviathan") unlock("void_slayer");
+    if (state.faction === "stalker") unlock("apex_hunter");
+    if ((state.mutators || []).length > 0) unlock("mutator_win");
   }
   saveCareerStats(stats);
 }
@@ -2954,20 +3204,29 @@ function recordMatchResult(state) {
 function openCareerStatsModal() {
   const s = loadCareerStats();
   const winRate = s.gamesPlayed > 0 ? Math.round((s.wins / s.gamesPlayed) * 100) : 0;
+  const unlocked = new Set(s.medals || []);
+  const medalHtml = MEDALS.map(m => {
+    const got = unlocked.has(m.id);
+    return `<div style="padding:5px 7px;border:1px solid ${got ? "#fbbf24" : "rgba(148,163,184,0.2)"};background:${got ? "rgba(251,191,36,0.1)" : "rgba(15,23,42,0.5)"};opacity:${got ? 1 : 0.55};">
+      <div style="font-weight:700;font-size:0.75rem;color:${got ? "#fbbf24" : "#94a3b8"};">${got ? "🏅" : "🔒"} ${m.name}</div>
+      <div style="font-size:0.68rem;color:#cbd5e1;">${m.desc}</div>
+    </div>`;
+  }).join("");
   const roleRows = Object.entries(ROLES).map(([k, r]) =>
     `<div style="display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid rgba(148,163,184,0.12);"><span style="color:${r.color};font-weight:600;">${r.name}</span><span>${(s.roleWins && s.roleWins[k]) || 0} wins</span></div>`
   ).join("");
   const facRows = Object.entries(FACTIONS).map(([k, f]) =>
     `<div style="display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid rgba(148,163,184,0.12);"><span>${f.name}</span><span>${(s.factionWins && s.factionWins[k]) || 0} wins</span></div>`
   ).join("");
-  document.getElementById("modal-title").textContent = "SECTOR NINE — Career Stats";
+  document.getElementById("modal-title").textContent = "SECTOR NINE — Career Stats & Medals";
   document.getElementById("modal-body").innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;text-align:center;">
-      <div style="background:rgba(15,23,42,0.7);padding:8px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#38bdf8;">${s.gamesPlayed}</div><div style="font-size:0.72rem;color:#94a3b8;">Missions</div></div>
-      <div style="background:rgba(15,23,42,0.7);padding:8px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#4ade80;">${s.wins} (${winRate}%)</div><div style="font-size:0.72rem;color:#94a3b8;">Wins</div></div>
-      <div style="background:rgba(15,23,42,0.7);padding:8px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#fbbf24;">${s.currentStreak} / ${s.bestStreak}</div><div style="font-size:0.72rem;color:#94a3b8;">Streak / Best</div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;text-align:center;">
+      <div style="background:rgba(15,23,42,0.7);padding:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#38bdf8;">${s.gamesPlayed}</div><div style="font-size:0.72rem;color:#94a3b8;">Missions</div></div>
+      <div style="background:rgba(15,23,42,0.7);padding:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#4ade80;">${s.wins} (${winRate}%)</div><div style="font-size:0.72rem;color:#94a3b8;">Wins</div></div>
+      <div style="background:rgba(15,23,42,0.7);padding:8px;border:1px solid var(--border);"><div style="font-size:1.15rem;font-weight:700;color:#fbbf24;">${s.currentStreak} / ${s.bestStreak}</div><div style="font-size:0.72rem;color:#94a3b8;">Streak / Best</div></div>
     </div>
-    <p style="font-size:0.8rem;color:#cbd5e1;margin-bottom:10px;">Longest Survival: <strong>${s.highestRound}</strong> round(s)</p>
+    <p style="font-size:0.8rem;color:#cbd5e1;margin-bottom:8px;">Longest Survival: <strong>${s.highestRound}</strong> round(s) | Medals: <strong>${unlocked.size} / ${MEDALS.length}</strong></p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;">${medalHtml}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:0.78rem;margin-bottom:12px;">
       <div><h4 style="margin-bottom:4px;color:#94a3b8;">Wins by Role</h4>${roleRows}</div>
       <div><h4 style="margin-bottom:4px;color:#94a3b8;">Factions Defeated</h4>${facRows}</div>
