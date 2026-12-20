@@ -1448,8 +1448,8 @@ function applyAction(state, seatIdx, action) {
       return true;
     }
 
-    // Swap mode priority
-    if (pool.swap > 0 && isAdj) {
+    // Swap mode priority (unless player explicitly chose Move)
+    if (action.forceAction !== "move" && pool.swap > 0 && isAdj) {
       pool.swap -= 1;
       swapRooms(state, p.roomIdx, targetIdx);
       addLog(state, `${p.name} swapped ${myRoom.name} with ${targetRoom.name}!`);
@@ -1515,7 +1515,7 @@ function applyAction(state, seatIdx, action) {
     const canReach = (targetIdx === p.roomIdx) || (p.role === "medic" && isAdj);
     if (canReach) {
       const hasClearable = (!targetRoom.breached && targetRoom.threat > 0) || targetRoom.egg || targetRoom.locked || targetRoom.dataToken || (state.bossRoomIdx === targetIdx);
-      if (pool.clear > 0 && hasClearable) {
+      if (action.forceAction !== "shield" && pool.clear > 0 && hasClearable) {
         pool.clear -= 1;
         if (state.bossRoomIdx === targetIdx) {
           const nbrs = getNeighbors(targetIdx).filter(n => n !== p.roomIdx);
@@ -2054,6 +2054,10 @@ function renderGame() {
       rCol < 5 && cellToRoom.has(cell + 1) ? `<div class="corr-e${hasBlastDoor(G, cell, cell + 1) ? " corr-door" : ""}"></div>` : ""
     ].join("");
 
+    const hasClearTarget = (!rm.breached && rm.threat > 0) || rm.egg || rm.locked || (G.act === 2 && rm.dataToken) || G.bossRoomIdx === idx;
+    const showHereChoice = isMyTurn && idx === me.roomIdx && !rm.breached && G.turnPool.clear > 0 && hasClearTarget && G.turnPool.shield > 0;
+    const showAdjMoveSwap = isMyTurn && adjSet.has(idx) && G.turnPool.swap > 0 && (G.turnPool.move > 0 || (me.role === "pilot" && G.turnPool.firstMoveFree));
+
     tile.innerHTML = `
       ${corridors}
       <img class="room-bg" src="${rm.art}" alt="${rm.name}" />
@@ -2068,7 +2072,9 @@ function renderGame() {
           <div class="threat-row">
             <div class="threat-pips">${pipHtml}</div>
             ${(idx === me.roomIdx && rm.action && !rm.breached && !(G.brownoutIds || []).includes(rm.id) && isMyTurn && !G.turnPool.roomUsed) ? `<button class="room-use-btn">Use</button>` : ""}
-            ${(me.role === "medic" && adjSet.has(idx) && isMyTurn && G.turnPool.clear > 0 && ((!rm.breached && rm.threat > 0) || rm.egg || rm.locked || rm.dataToken || G.bossRoomIdx === idx)) ? `<button class="room-clear-btn">⌖ Clear</button>` : ""}
+            ${showHereChoice ? `<button class="room-clear-btn">⌖ Clear</button><button class="room-shield-btn">⛨ Shield</button>` : ""}
+            ${showAdjMoveSwap ? `<button class="room-move-btn">➤ Move</button><button class="room-swap-btn">⇄ Swap</button>` : ""}
+            ${(me.role === "medic" && adjSet.has(idx) && isMyTurn && G.turnPool.clear > 0 && hasClearTarget) ? `<button class="room-clear-btn">⌖ Clear</button>` : ""}
           </div>
         </div>
       </div>
@@ -2088,7 +2094,19 @@ function renderGame() {
     }
     const clrBtn = tile.querySelector(".room-clear-btn");
     if (clrBtn) {
-      clrBtn.onclick = (e) => { e.stopPropagation(); sendAction({ type: "clickRoom", roomIdx: idx, forceClear: true }); };
+      clrBtn.onclick = (e) => { e.stopPropagation(); sendAction({ type: "clickRoom", roomIdx: idx, forceClear: true, forceAction: "clear" }); };
+    }
+    const shBtn = tile.querySelector(".room-shield-btn");
+    if (shBtn) {
+      shBtn.onclick = (e) => { e.stopPropagation(); sendAction({ type: "clickRoom", roomIdx: idx, forceAction: "shield" }); };
+    }
+    const mvBtn = tile.querySelector(".room-move-btn");
+    if (mvBtn) {
+      mvBtn.onclick = (e) => { e.stopPropagation(); sendAction({ type: "clickRoom", roomIdx: idx, forceAction: "move" }); };
+    }
+    const swBtn = tile.querySelector(".room-swap-btn");
+    if (swBtn) {
+      swBtn.onclick = (e) => { e.stopPropagation(); sendAction({ type: "clickRoom", roomIdx: idx, forceAction: "swap" }); };
     }
     tile.onclick = () => { if (isMyTurn) sendAction({ type: "clickRoom", roomIdx: idx }); };
     grid.appendChild(tile);

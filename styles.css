@@ -504,7 +504,7 @@ input, select {
   border: 1px solid #64748b;
 }
 .t-pip.on { background: #ef4444; border-color: #fecaca; box-shadow: 0 0 6px #ef4444; }
-.room-use-btn, .room-clear-btn {
+.room-use-btn, .room-clear-btn, .room-shield-btn, .room-move-btn, .room-swap-btn {
   background: rgba(56, 189, 248, 0.2);
   border: 1px solid #38bdf8;
   color: #e0f2fe;
@@ -518,6 +518,21 @@ input, select {
   background: rgba(244, 63, 94, 0.28);
   border-color: #f43f5e;
   color: #ffe4e6;
+}
+.room-shield-btn {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+.room-move-btn {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: #10b981;
+  color: #d1fae5;
+}
+.room-swap-btn {
+  background: rgba(45, 212, 191, 0.28);
+  border-color: #2dd4bf;
+  color: #ccfbf1;
 }
 
 /* RIGHT INFO PANEL */
