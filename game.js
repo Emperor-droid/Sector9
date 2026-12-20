@@ -5,9 +5,9 @@ const ROLES = {
   medic:         { name: "Medic",         color: "#10b981", avatar: "assets/role_medic.jpg",         passive: "Clear or Assist up to 1 room away.", sig: { id: "triage", name: "Triage", desc: "Clear 1 Threat, Draw 1", art: "assets/room_2.jpg", cost: 0, effects: { clear: 1, draw: 1 } } },
   pilot:         { name: "Pilot",         color: "#38bdf8", avatar: "assets/role_pilot.jpg",         passive: "First Move each turn is FREE.", sig: { id: "evade", name: "Evade", desc: "Move 1, Draw 1", art: "assets/card_1.jpg", cost: 0, effects: { move: 1, draw: 1 } } },
   tactician:     { name: "Tactician",     color: "#f43f5e", avatar: "assets/role_tactician.jpg",     passive: "Clear 2+ Threat in a turn: +1 Energy.", sig: { id: "sweep", name: "Sweep", desc: "Clear 2 Threat", art: "assets/card_2.jpg", cost: 0, effects: { clear: 2 } } },
-  hacker:        { name: "Hacker",        color: "#2dd4bf", avatar: "assets/role_hacker.jpg",        passive: "1/turn: Peek top 2 Threats & unlock adjacent room.", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
+  hacker:        { name: "Hacker",        color: "#2dd4bf", avatar: "assets/role_hacker.jpg",        passive: "1/turn: Peek 2 Threats & unlock ANY room (or +1⚡).", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
   quartermaster: { name: "Quartermaster", color: "#a78bfa", avatar: "assets/role_quartermaster.jpg", passive: "All Market cards cost -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } },
-  smuggler:      { name: "Smuggler",      color: "#fb923c", avatar: "assets/card_bm_syphon.jpg",     passive: "Black Market -1⚡; 1/turn: +1⚡ if in 1+ Threat room.", sig: { id: "contraband_run", name: "Blackout Run", desc: "+1 Energy, Draw 1", art: "assets/card_bm_syphon.jpg", cost: 0, effects: { energy: 1, draw: 1 } } },
+  smuggler:      { name: "Smuggler",      color: "#fb923c", avatar: "assets/card_bm_syphon.jpg",     passive: "Black Market -1⚡; 1/turn: +1⚡ (+2⚡ in 1+ Threat).", sig: { id: "contraband_run", name: "Blackout Run", desc: "+1 Energy, Draw 1", art: "assets/card_bm_syphon.jpg", cost: 0, effects: { energy: 1, draw: 1 } } },
   navigator:     { name: "Navigator",     color: "#60a5fa", avatar: "assets/room_9.jpg",           passive: "1/turn: Free Swap with an adjacent room.", sig: { id: "vector_shift", name: "Vector Shift", desc: "Move 1, then +1 Swap", art: "assets/room_10.jpg", cost: 0, effects: { move: 1, pendingSwap: 1 } } }
 };
 
@@ -51,26 +51,42 @@ function playSfx(kind) {
       o.type = "square"; o.frequency.setValueAtTime(320, now); o.frequency.setValueAtTime(480, now + 0.1); o.frequency.setValueAtTime(640, now + 0.2);
       g.gain.setValueAtTime(0.07, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
       o.start(now); o.stop(now + 0.35);
+    } else if (kind === "clear") {
+      o.type = "sine"; o.frequency.setValueAtTime(600, now); o.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+      g.gain.setValueAtTime(0.07, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      o.start(now); o.stop(now + 0.11);
+    } else if (kind === "shield") {
+      o.type = "triangle"; o.frequency.setValueAtTime(350, now); o.frequency.setValueAtTime(525, now + 0.05);
+      g.gain.setValueAtTime(0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      o.start(now); o.stop(now + 0.14);
+    } else if (kind === "victory") {
+      o.type = "triangle"; o.frequency.setValueAtTime(523, now); o.frequency.setValueAtTime(659, now + 0.1); o.frequency.setValueAtTime(784, now + 0.2); o.frequency.setValueAtTime(1046, now + 0.3);
+      g.gain.setValueAtTime(0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      o.start(now); o.stop(now + 0.55);
+    } else if (kind === "defeat") {
+      o.type = "sawtooth"; o.frequency.setValueAtTime(220, now); o.frequency.linearRampToValueAtTime(90, now + 0.45);
+      g.gain.setValueAtTime(0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      o.start(now); o.stop(now + 0.48);
     }
   } catch (_) {}
 }
 
 const ROOM_TEMPLATES = [
   { id: "bridge", name: "Bridge", art: "assets/room_0.jpg", rule: "Starting Room." },
-  { id: "reactor", name: "Reactor Core", art: "assets/room_1.jpg", rule: "Overload = +2 Collapse! At 2+ Threat: Brownout & +1 pulse." },
-  { id: "medbay", name: "Medbay", art: "assets/room_2.jpg", rule: "1/turn: 1 Energy → Clear 1", action: "medbay" },
-  { id: "hangar", name: "Hangar", art: "assets/room_3.jpg", rule: "Escape Pods Launch Bay." },
-  { id: "armory", name: "Armory", art: "assets/room_4.jpg", rule: "Clear cards cost -1 Energy." },
-  { id: "hydroponics", name: "Hydroponics", art: "assets/room_5.jpg", rule: "1/turn: 1 Energy → Draw 1 (2+ Threat: -1 card)", action: "hydro" },
+  { id: "reactor", name: "Reactor Core", art: "assets/room_1.jpg", rule: "+2 Collapse | 2+: Brownout/Pulse" },
+  { id: "medbay", name: "Medbay", art: "assets/room_2.jpg", rule: "1/turn: 1⚡ → Clear 1", action: "medbay" },
+  { id: "hangar", name: "Hangar", art: "assets/room_3.jpg", rule: "Launch Bay." },
+  { id: "armory", name: "Armory", art: "assets/room_4.jpg", rule: "Clear cards -1⚡." },
+  { id: "hydroponics", name: "Hydroponics", art: "assets/room_5.jpg", rule: "1⚡ → Draw 1 (2+: -1 card)", action: "hydro" },
   { id: "comms", name: "Comms", art: "assets/room_6.jpg", rule: "1/turn: Peek top Threat.", action: "comms" },
-  { id: "lab", name: "Lab", art: "assets/room_7.jpg", rule: "1/turn: 1 Energy → Trash 1 Starter.", action: "lab" },
-  { id: "cargo", name: "Cargo Bay", art: "assets/room_8.jpg", rule: "1/turn: +1 Energy (w/ ally in co-op).", action: "cargo" },
+  { id: "lab", name: "Lab", art: "assets/room_7.jpg", rule: "1/turn: 1⚡ → Trash 1 Starter.", action: "lab" },
+  { id: "cargo", name: "Cargo Bay", art: "assets/room_8.jpg", rule: "1/turn: +1⚡ (ally or Solo).", action: "cargo" },
   { id: "airlock", name: "Airlock", art: "assets/room_9.jpg", rule: "2 Moves → Jump to edge.", action: "airlock" },
-  { id: "engines", name: "Engines", art: "assets/room_10.jpg", rule: "1/turn: 2 Energy → Swap w/ neighbor.", action: "engines" },
+  { id: "engines", name: "Engines", art: "assets/room_10.jpg", rule: "1/turn: 2⚡ → Swap room.", action: "engines" },
   { id: "cryo", name: "Cryo Bay", art: "assets/room_11.jpg", rule: "Neighbors Overload at 4." },
-  { id: "tele_a", name: "Teleporter A", art: "assets/room_12.jpg", rule: "1/turn: 1 Move → Jump to Teleporter B.", action: "tele_a" },
-  { id: "tele_b", name: "Teleporter B", art: "assets/room_13.jpg", rule: "1/turn: 1 Move → Jump to Teleporter A.", action: "tele_b" },
-  { id: "transit", name: "Hyper-Tube", art: "assets/room_14.jpg", rule: "Gain +1 Move on entry (1/turn)." }
+  { id: "tele_a", name: "Teleporter A", art: "assets/room_12.jpg", rule: "1/turn: 1 Move → Teleporter B.", action: "tele_a" },
+  { id: "tele_b", name: "Teleporter B", art: "assets/room_13.jpg", rule: "1/turn: 1 Move → Teleporter A.", action: "tele_b" },
+  { id: "transit", name: "Hyper-Tube", art: "assets/room_14.jpg", rule: "+1 Move on entry (1/turn)." }
 ];
 
 const MARKET_CARDS = [
@@ -241,15 +257,14 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     };
   });
 
-  // Build Threat Deck: 15 Room cards + 4 Drift + 3 Shear + 2 Surge + 2 Fracture + 1 Lockdown + 1 Quarantine (28 cards)
+  // Build Threat Deck: 15 Room cards + 4 Drift + 3 Shear + 2 Surge + 2 Fracture + 1 Lockdown (27 cards)
   const roomThreats = shuffle(ROOM_TEMPLATES.map(r => ({ type: "room", roomId: r.id, name: r.name })));
   const drifts = Array(4).fill(null).map(() => ({ type: "drift", name: "Low-Pressure Drift" }));
   const shears = Array(3).fill(null).map(() => ({ type: "shear", name: "Hull Shear" }));
   const surges = Array(2).fill(null).map(() => ({ type: "surge", name: "Cascade Surge" }));
   const fractures = Array(2).fill(null).map(() => ({ type: "fracture", name: "Structural Fracture" }));
   const lockdowns = Array(1).fill(null).map(() => ({ type: "lockdown", name: "Corridor Lockdown" }));
-  const quarantines = Array(1).fill(null).map(() => ({ type: "quarantine", name: "Quarantine Seal" }));
-  const threatDeck = shuffle([...roomThreats, ...drifts, ...shears, ...surges, ...fractures, ...lockdowns, ...quarantines]);
+  const threatDeck = shuffle([...roomThreats, ...drifts, ...shears, ...surges, ...fractures, ...lockdowns]);
 
   const marketDeck = shuffle(MARKET_CARDS);
   const market = marketDeck.splice(0, 6);
@@ -430,7 +445,7 @@ function getOverloadLimit(state, roomIdx) {
   const adjCryo = getNeighbors(roomIdx).some(n => state.rooms[n].id === "cryo" && !state.rooms[n].breached);
   if (adjCryo) limit += 1;
   if (room.egg) limit -= 1;
-  if (room.fragile) limit -= 1;
+  if (room.overloadedOnce) limit -= 1;
   return Math.max(2, limit);
 }
 
@@ -768,14 +783,14 @@ function drawOneThreat(state) {
       setBoardEvent(state, "Card Drawn: Hull Shear!", `Groaning metal echoes as bulkheads tear loose! Swapped ${edges[0].name} & ${edges[1].name}, +1 ${tTerm(state)} to Reactor Core.${chainStr}`, false);
     }
   } else if (card.type === "fracture") {
-    const candidates = state.rooms.filter(r => !r.breached && !r.fragile);
+    const candidates = state.rooms.filter(r => !r.breached && !r.overloadedOnce);
     if (candidates.length > 0) {
       const safeHot = candidates.filter(r => r.threat === 1);
       const underLimit = candidates.filter(r => r.threat < getOverloadLimit(state, r.gridIdx) - 1);
       const pool = safeHot.length > 0 ? safeHot : (underLimit.length > 0 ? underLimit : candidates);
       const target = pool[Math.floor(Math.random() * pool.length)];
       const prevLim = getOverloadLimit(state, target.gridIdx);
-      target.fragile = true;
+      target.overloadedOnce = true;
       const newLim = getOverloadLimit(state, target.gridIdx);
       const chain = [];
       if (target.threat >= newLim) {
@@ -786,8 +801,8 @@ function drawOneThreat(state) {
         target.shields = savedShields;
       }
       const chainStr = chain.length ? ` [Chain: ${chain.join(" → ")}]` : "";
-      addLog(state, `💥 STRUCTURAL FRACTURE! ${target.name} cracked — Overload limit is now ${newLim} (was ${prevLim})!`, "threat");
-      setBoardEvent(state, "Card Drawn: Structural Fracture!", `Micro-cracks spiderweb across ${target.name}'s plating! Overload limit dropped from ${prevLim} to ${newLim}.${chainStr}`, true);
+      addLog(state, `⚠ STRUCTURAL FRACTURE! ${target.name} cracked (⚠1x) — Overload limit is now ${newLim} (was ${prevLim})!`, "threat");
+      setBoardEvent(state, "Card Drawn: Structural Fracture!", `Micro-cracks spiderweb across ${target.name}'s plating! It is now ⚠1x Cracked (Overload limit ${newLim}).${chainStr}`, true);
     }
   } else if (card.type === "lockdown") {
     const counts = state.rooms.map((r, i) => ({
@@ -1361,9 +1376,10 @@ function applyAction(state, seatIdx, action) {
     }
     if (card.effects.repairFragile) {
       const rm = state.rooms[p.roomIdx];
-      if (rm.fragile) {
+      if (rm.overloadedOnce || rm.fragile) {
+        rm.overloadedOnce = false;
         rm.fragile = false;
-        addLog(state, `🔧 ${p.name} repaired Structural Fracture in ${rm.name}!`);
+        addLog(state, `🔧 ${p.name} repaired hull cracks in ${rm.name}!`);
       }
     }
     if (card.effects.splashClear) {
@@ -1562,11 +1578,15 @@ function applyAction(state, seatIdx, action) {
           }
           syncStationEffects(state);
         }
+        playSfx("clear");
+        state._lastFloat = { roomId: targetRoom.id, text: `-1 ${tTerm(state)}`, color: "#4ade80", seq: (state.eventSeq || 0) + Math.random() };
         return true;
       }
       if (pool.shield > 0 && targetIdx === p.roomIdx && !targetRoom.breached) {
         pool.shield -= 1;
         placeShieldInRoom(state, targetIdx, p.name, p);
+        playSfx("shield");
+        state._lastFloat = { roomId: targetRoom.id, text: "+1 ⛨ Shield", color: "#fbbf24", seq: (state.eventSeq || 0) + Math.random() };
         return true;
       }
     }
@@ -1584,27 +1604,26 @@ function applyAction(state, seatIdx, action) {
     if (p.role === "hacker") {
       pool.passiveUsed = true;
       const top2 = state.threatDeck.slice(0, 2).map(c => c.name).join(" → ") || "Empty";
-      let unlocked = [];
-      for (const idx of [p.roomIdx, ...getNeighbors(p.roomIdx)]) {
-        if (state.rooms[idx].locked) {
-          state.rooms[idx].locked = false;
-          trackAgenda(state, p, "responder");
-          unlocked.push(state.rooms[idx].name);
-        }
+      const lockedRooms = state.rooms.filter(r => r.locked && !r.breached);
+      let unlockMsg = "";
+      if (lockedRooms.length > 0) {
+        const pick = lockedRooms[Math.floor(Math.random() * lockedRooms.length)];
+        pick.locked = false;
+        trackAgenda(state, p, "responder");
+        unlockMsg = ` Remotely unlocked ${pick.name}!`;
+      } else {
+        pool.energy += 1;
+        unlockMsg = " No Locked rooms → gained +1⚡!";
       }
-      const unlockMsg = unlocked.length ? ` Unlocked: ${unlocked.join(", ")}.` : "";
       addLog(state, `${p.name} (Hacker) scanned Threat Deck: [${top2}].${unlockMsg}`);
       setBoardEvent(state, "HACKER SCAN", `Next Threats: ${top2}.${unlockMsg}`, false);
       return true;
     }
     if (p.role === "smuggler") {
-      if (state.rooms[p.roomIdx].threat < 1) {
-        state.lastHint = `Smuggler needs to be in a 1+ ${tTerm(state)} room to gain +1⚡!`;
-        return true;
-      }
       pool.passiveUsed = true;
-      pool.energy += 1;
-      addLog(state, `${p.name} (Smuggler) siphoned +1 Energy from ${state.rooms[p.roomIdx].name}!`);
+      const bonus = state.rooms[p.roomIdx].threat >= 1 ? 2 : 1;
+      pool.energy += bonus;
+      addLog(state, `${p.name} (Smuggler) siphoned +${bonus} Energy in ${state.rooms[p.roomIdx].name}!`);
       return true;
     }
     if (p.role === "navigator") {
@@ -2016,7 +2035,6 @@ function renderGame() {
     if (rm.threat >= limit - 1) tile.classList.add("danger");
     if (rm.breached) tile.classList.add("breached-room");
     else if (rm.overloadedOnce) tile.classList.add("overloaded-once");
-    if (G.sealedRoomIdx === idx) tile.classList.add("sealed-room");
     if ((G.brownoutIds || []).includes(rm.id)) tile.classList.add("brownout-room");
     if ((G.lastMovedRooms || []).includes(idx)) tile.classList.add("room-moved");
 
@@ -2033,9 +2051,7 @@ function renderGame() {
     const badges = [
       G.bossRoomIdx === idx ? `<span class="room-token-badge boss" data-tip="The Stalker Boss! Spend 1 Clear in its room to push it back."><img class="pawn-avatar" src="assets/boss_stalker.jpg" alt="Boss" /> BOSS</span>` : "",
       rm.breached ? `<span class="room-token-badge breached" data-tip="Breached: Permanently offline & unfixable. Future hits spill directly into +1 Collapse!">${SVG_ICONS.breached}</span>` : "",
-      (!rm.breached && rm.overloadedOnce) ? `<span class="room-token-badge overloaded-warn" data-tip="Overloaded Once: Next Overload will permanently Breach this room!">⚠1x</span>` : "",
-      G.sealedRoomIdx === idx ? `<span class="room-token-badge sealed" data-tip="Quarantine Seal: Unusable & blocked for this turn (reopens next turn).">🚫 SEALED</span>` : "",
-      rm.fragile ? `<span class="room-token-badge fragile" data-tip="Structural Fracture: Overload limit reduced to ${limit} (repair with Hull Reinforcer).">💥${limit}</span>` : "",
+      (!rm.breached && rm.overloadedOnce) ? `<span class="room-token-badge overloaded-warn" data-tip="Cracked (⚠1x): Overload limit reduced to ${limit} — next Overload will Breach this room! (Repair with Hull Reinforcer)">⚠${limit}</span>` : "",
       (G.brownoutIds || []).includes(rm.id) ? `<span class="room-token-badge brownout" data-tip="Reactor Brownout: Room action offline until Reactor Core drops below 2 Threat.">⚡</span>` : "",
       rm.shields > 0 ? `<span class="room-token-badge shield" data-tip="Shields (${rm.shields}): Blocks 1 Threat per Shield. 3+ Shields short-circuit a neighbor!">${SVG_ICONS.shield}${rm.shields}</span>` : "",
       rm.egg ? `<span class="room-token-badge egg" data-tip="Alien Egg: Room Overloads at 2. Spend 1 Clear to destroy before Infestation hatches it!">${SVG_ICONS.egg}</span>` : "",
@@ -2058,9 +2074,14 @@ function renderGame() {
     const showHereChoice = isMyTurn && idx === me.roomIdx && !rm.breached && G.turnPool.clear > 0 && hasClearTarget && G.turnPool.shield > 0;
     const showAdjMoveSwap = isMyTurn && adjSet.has(idx) && G.turnPool.swap > 0 && (G.turnPool.move > 0 || (me.role === "pilot" && G.turnPool.firstMoveFree));
 
+    const floatHtml = (G._lastFloat && G._lastFloat.roomId === rm.id && G._lastFloat.seq !== window._shownFloatSeq)
+      ? `<div class="room-float-pop" style="color:${G._lastFloat.color};">${G._lastFloat.text}</div>`
+      : "";
+
     tile.innerHTML = `
       ${corridors}
       <img class="room-bg" src="${rm.art}" alt="${rm.name}" />
+      ${floatHtml}
       <div class="room-overlay">
         <div class="room-top">
           <span class="room-name">${rm.name}</span>
@@ -2068,7 +2089,7 @@ function renderGame() {
         </div>
         <div class="room-mid">${pawnsHtml}</div>
         <div class="room-bottom">
-          <div class="room-rule">${fmtThreat(rm.rule)}</div>
+          <div class="room-rule" data-tip="${rm.name}: ${fmtThreat(rm.rule)}">${fmtThreat(rm.rule)}</div>
           <div class="threat-row">
             <div class="threat-pips">${pipHtml}</div>
             ${(idx === me.roomIdx && rm.action && !rm.breached && !(G.brownoutIds || []).includes(rm.id) && isMyTurn && !G.turnPool.roomUsed) ? `<button class="room-use-btn">Use</button>` : ""}
@@ -2350,6 +2371,10 @@ function renderGame() {
   });
 
   // Overload screen-shake & sound
+  if (G._lastFloat) window._shownFloatSeq = G._lastFloat.seq;
+  if (G.winner && window._shownEndFor !== G.matchId) {
+    playSfx(G.winner.startsWith("THE STATION") ? "defeat" : "victory");
+  }
   if (G.overloadSeq && G.overloadSeq !== window._lastOverloadSeq) {
     window._lastOverloadSeq = G.overloadSeq;
     playSfx("overload");

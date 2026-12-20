@@ -330,6 +330,22 @@ input, select {
 .board-shake {
   animation: shakeBoard 0.38s ease-in-out;
 }
+.room-float-pop {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  z-index: 12;
+  font-size: 0.85rem;
+  font-weight: 900;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+  animation: floatPop 0.85s ease-out forwards;
+}
+@keyframes floatPop {
+  0% { opacity: 1; transform: translate(-50%, -30%) scale(0.9); }
+  100% { opacity: 0; transform: translate(-50%, -140%) scale(1.1); }
+}
 @keyframes shakeBoard {
   0%, 100% { transform: translateX(0); }
   20% { transform: translate(-6px, 2px); }
