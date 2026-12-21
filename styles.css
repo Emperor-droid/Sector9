@@ -645,29 +645,32 @@ input, select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
   margin-bottom: 6px;
 }
 
+.player-id { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .role-chip {
   background: #f59e0b;
   color: #090d16;
   font-weight: 900;
-  padding: 4px 10px;
+  padding: 3px 8px;
   border-radius: 6px;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
 }
-.passive-tip { font-size: 0.78rem; color: #94a3b8; margin-left: 8px; }
+.passive-tip { font-size: 0.74rem; color: #94a3b8; margin-left: 4px; }
 
-.resource-pool { display: flex; gap: 8px; flex-wrap: wrap; }
+.resource-pool { display: flex; gap: 5px; flex-wrap: nowrap; flex-shrink: 0; }
 .res-pill {
   background: #1e293b;
   border: 1px solid #475569;
-  padding: 4px 10px;
+  padding: 3px 8px;
   border-radius: 8px;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 .res-pill.energy { border-color: #38bdf8; color: #38bdf8; }
 .res-pill.move { border-color: #a78bfa; color: #a78bfa; }
@@ -675,7 +678,8 @@ input, select {
 .res-pill.shield { border-color: #f59e0b; color: #f59e0b; }
 .res-pill.swap { border-color: #2dd4bf; color: #2dd4bf; }
 
-.turn-controls { display: flex; gap: 8px; }
+.turn-controls { display: flex; gap: 5px; flex-shrink: 0; align-items: center; }
+.turn-controls .btn { padding: 4px 9px; font-size: 0.76rem; white-space: nowrap; }
 
 .hand-row {
   display: flex;
