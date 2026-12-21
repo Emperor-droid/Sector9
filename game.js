@@ -137,7 +137,14 @@ const ROOM_TEMPLATES = [
   { id: "cryo", name: "Cryo Bay", art: "assets/room_11.jpg", rule: "Neighbors Overload at 4." },
   { id: "tele_a", name: "Teleporter A", art: "assets/room_12.jpg", rule: "1/turn: 1 Move → Teleporter B.", action: "tele_a" },
   { id: "tele_b", name: "Teleporter B", art: "assets/room_13.jpg", rule: "1/turn: 1 Move → Teleporter A.", action: "tele_b" },
-  { id: "transit", name: "Hyper-Tube", art: "assets/room_14.jpg", rule: "+1 Move on entry (1/turn)." }
+  { id: "transit", name: "Hyper-Tube", art: "assets/room_14.jpg", rule: "+1 Move on entry (1/turn)." },
+  // 6 Rotating Pool Rooms
+  { id: "shield_array", name: "Shield Array", art: "assets/room_shield_array.jpg", rule: "1/turn: 1⚡ → +1 Shield here.", action: "shield_array" },
+  { id: "turret_bay", name: "Turret Bay", art: "assets/room_turret_bay.jpg", rule: "1/turn: 1⚡ → Clear 1 in neighbor.", action: "turret_bay" },
+  { id: "sensor_hub", name: "Sensor Hub", art: "assets/room_6.jpg", rule: "1/turn: 1⚡ → Unlock 1 neighbor.", action: "sensor_hub" },
+  { id: "foundry", name: "Scrap Foundry", art: "assets/room_10.jpg", rule: "Buy Market card here: +1 Move." },
+  { id: "aux_gen", name: "Aux Generator", art: "assets/room_1.jpg", rule: "1/turn: +1⚡ (if 0 Threat here).", action: "aux_gen" },
+  { id: "obs_deck", name: "Obs Deck", art: "assets/room_0.jpg", rule: "1/turn: +1 Move (if 0 Threat).", action: "obs_deck" }
 ];
 
 const MARKET_CARDS = [
@@ -172,7 +179,13 @@ const MARKET_CARDS = [
   ...Array(2).fill(null).map(() => ({ name: "Void Echo", cost: 3, desc: "Draw 1, +1⚡ (+1⚡ if card Exhausted)", art: "assets/card_voidecho.jpg", effects: { draw: 1, energy: 1, exhaustBonus: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Momentum Strike", cost: 3, isClear: true, desc: "Clear 1 (Clear 3 if Moved 2+ this turn)", art: "assets/card_momentum.jpg", effects: { momentumStrike: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Field Upgrade", cost: 3, desc: "Upgrade 1 card in hand, +1⚡", art: "assets/card_fieldupgrade.jpg", effects: { energy: 1, upgradeInHand: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Salvage Protocol", cost: 4, desc: "Draw 2 (+1⛨ if Discard 5+)", art: "assets/card_salvage.jpg", effects: { draw: 2, discardShield: 1 } }))
+  ...Array(2).fill(null).map(() => ({ name: "Salvage Protocol", cost: 4, desc: "Draw 2 (+1⛨ if Discard 5+)", art: "assets/card_salvage.jpg", effects: { draw: 2, discardShield: 1 } })),
+  // Additional Horizontal Market Cards
+  ...Array(2).fill(null).map(() => ({ name: "Phase Step", cost: 2, desc: "Move 1, +1 Swap", art: "assets/card_docking.jpg", effects: { move: 1, swap: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Purge Wave", cost: 5, isClear: true, desc: "Clear 3 Threat", art: "assets/card_plasma.jpg", effects: { clear: 3 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Energy Relay", cost: 3, desc: "+1⚡, Draw 1, +1⛨ Shield", art: "assets/card_solar.jpg", effects: { energy: 1, draw: 1, shield: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Quantum Shift", cost: 4, desc: "+2 Swap, +1⚡ Energy", art: "assets/card_warprelay.jpg", effects: { swap: 2, energy: 1 } })),
+  { name: "Reactor Siphon", blackMarket: true, cost: 2, desc: "+3⚡ Energy — +1 Threat here!", art: "assets/card_hazardpay.jpg", effects: { energy: 3, selfThreat: 1 } }
 ];
 
 const FACTIONS = {
@@ -251,7 +264,11 @@ const SHIP_MODULES = [
   { id: "overcharge_coil", name: "Overcharge Coil", desc: "Playing an Exhaust card draws 1 card." },
   { id: "aegis_grid", name: "Aegis Matrix", desc: "Start each turn with +1 Shield in your room." },
   { id: "bm_tuner", name: "Smuggler Tuner", desc: "Black Market cards cost -1⚡ (min 1)." },
-  { id: "telemetry_hub", name: "Telemetry Hub", desc: "Gain +1⚡ Energy at the start of every turn." }
+  { id: "telemetry_hub", name: "Telemetry Hub", desc: "Gain +1⚡ Energy at the start of every turn." },
+  { id: "hazard_scrubber", name: "Hazard Scrubber", desc: "Start turn in 2+ Threat: +1 free Clear." },
+  { id: "warp_coil", name: "Warp Coil", desc: "1st Room Swap each turn draws 1 card." },
+  { id: "shield_cap", name: "Shield Capacitor", desc: "Placing 2+ Shields in a turn grants +1⚡." },
+  { id: "med_stim", name: "Med-Stim Injector", desc: "1st Trash or Upgrade each turn grants +1⚡." }
 ];
 
 function hasModule(state, id) {
@@ -324,9 +341,19 @@ function generateStationCells() {
   return chosen;
 }
 
+function selectMatchRooms() {
+  const core = ROOM_TEMPLATES.filter(r => r.id === "bridge" || r.id === "reactor");
+  const pool = shuffle(ROOM_TEMPLATES.filter(r => r.id !== "bridge" && r.id !== "reactor" && r.id !== "tele_a" && r.id !== "tele_b"));
+  const includeTele = Math.random() < 0.65;
+  const picked = includeTele
+    ? [...ROOM_TEMPLATES.filter(r => r.id === "tele_a" || r.id === "tele_b"), ...pool.slice(0, 11)]
+    : pool.slice(0, 13);
+  return shuffle([...core, ...picked]);
+}
+
 function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode = "standard", mutators = [], tacticalSolo = false) {
   const cells = generateStationCells();
-  const rooms = shuffle(ROOM_TEMPLATES).map((r, idx) => ({
+  const rooms = selectMatchRooms().map((r, idx) => ({
     ...r,
     gridIdx: idx,
     cellIdx: cells[idx],
@@ -377,8 +404,8 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     };
   });
 
-  // Build Threat Deck: 15 Room cards + 4 Drift + 3 Shear + 2 Surge + 2 Fracture + 1 Lockdown (27 cards)
-  const roomThreats = shuffle(ROOM_TEMPLATES.map(r => ({ type: "room", roomId: r.id, name: r.name })));
+  // Build Threat Deck: 15 active Room cards + 4 Drift + 3 Shear + 2 Surge + 2 Fracture + 1 Lockdown (27 cards)
+  const roomThreats = shuffle(rooms.map(r => ({ type: "room", roomId: r.id, name: r.name })));
   const drifts = Array(4).fill(null).map(() => ({ type: "drift", name: "Low-Pressure Drift" }));
   const shears = Array(3).fill(null).map(() => ({ type: "shear", name: "Hull Shear" }));
   const surges = Array(2).fill(null).map(() => ({ type: "surge", name: "Cascade Surge" }));
@@ -1347,6 +1374,13 @@ function placeShieldInRoom(state, roomIdx, playerName, ownerPlayer = null) {
   rm.shields += 1;
   addLog(state, `${playerName} placed a Shield in ${rm.name} (${rm.shields} total).`);
   if (ownerPlayer) trackAgenda(state, ownerPlayer, "fortifier");
+  if (state.turnPool) {
+    state.turnPool.shieldsPlacedThisTurn = (state.turnPool.shieldsPlacedThisTurn || 0) + 1;
+    if (state.turnPool.shieldsPlacedThisTurn === 2 && hasModule(state, "shield_cap")) {
+      state.turnPool.energy += 1;
+      addLog(state, `🔋 Shield Capacitor: 2+ Shields placed → +1⚡ Energy!`);
+    }
+  }
   if (rm.shields >= 3) {
     const nbrs = getNeighbors(roomIdx);
     if (nbrs.length > 0) {
@@ -1433,13 +1467,17 @@ function advanceTurn(state) {
   }
 
   const nextP = state.players[state.turnIndex];
-  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, movedThisTurn: 0, qmDiscountUsed: false, kineticUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
+  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, movedThisTurn: 0, shieldsPlacedThisTurn: 0, warpCoilUsed: false, medStimUsed: false, qmDiscountUsed: false, kineticUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
   if (hasModule(state, "telemetry_hub")) {
     state.turnPool.energy += 1;
     addLog(state, `📡 Telemetry Hub: +1⚡ Energy!`);
   }
   if (hasModule(state, "aegis_grid") && !state.rooms[nextP.roomIdx].breached) {
     placeShieldInRoom(state, nextP.roomIdx, "Aegis Matrix", nextP);
+  }
+  if (hasModule(state, "hazard_scrubber") && state.rooms[nextP.roomIdx].threat >= 2) {
+    state.turnPool.clear += 1;
+    addLog(state, `🧹 Hazard Scrubber: Started in 2+ ${tTerm(state)} → +1 free Clear!`);
   }
   if (nextP.permMoveBonus) {
     const cyc = nextP.permCycle || 0;
@@ -1483,6 +1521,11 @@ function applyAction(state, seatIdx, action) {
     pool.swap -= 1;
     state.lastMovedRooms = [p.roomIdx];
     addLog(state, `${p.name} shifted ${state.rooms[p.roomIdx].name} to a new dock!`);
+    if (hasModule(state, "warp_coil") && !pool.warpCoilUsed) {
+      pool.warpCoilUsed = true;
+      drawCardsForPlayer(p, 1);
+      addLog(state, `🌀 Warp Coil: 1st Swap drew 1 card!`);
+    }
     return true;
   }
 
@@ -1491,6 +1534,11 @@ function applyAction(state, seatIdx, action) {
     if (!target || target.upgraded) return false;
     upgradeCardObj(target);
     addLog(state, `★ ${p.name} upgraded ${target.name}!`);
+    if (hasModule(state, "med_stim") && !pool.medStimUsed) {
+      pool.medStimUsed = true;
+      pool.energy += 1;
+      addLog(state, `💉 Med-Stim Injector: +1⚡ Energy!`);
+    }
     return true;
   }
 
@@ -1633,6 +1681,10 @@ function applyAction(state, seatIdx, action) {
     state.market.splice(action.marketIdx, 1);
     if (state.marketDeck.length > 0) state.market.push(state.marketDeck.shift());
     if (card.blackMarket) trackAgenda(state, p, "contraband");
+    if (myRoom && !myRoom.breached && myRoom.id === "foundry") {
+      pool.move += 1;
+      addLog(state, `⚙️ Scrap Foundry: Market buy granted +1 Move!`);
+    }
     return true;
   }
 
@@ -1667,6 +1719,11 @@ function applyAction(state, seatIdx, action) {
       pool.swap -= 1;
       swapRooms(state, p.roomIdx, targetIdx);
       addLog(state, `${p.name} swapped ${myRoom.name} with ${targetRoom.name}!`);
+      if (hasModule(state, "warp_coil") && !pool.warpCoilUsed) {
+        pool.warpCoilUsed = true;
+        drawCardsForPlayer(p, 1);
+        addLog(state, `🌀 Warp Coil: 1st Swap drew 1 card!`);
+      }
       return true;
     }
 
@@ -1873,6 +1930,11 @@ function applyAction(state, seatIdx, action) {
         pool.energy -= 2;
         pool.roomUsed = true;
         addLog(state, `★ ${p.name} spent 2⚡ & upgraded ${upg.name} in the Lab!`);
+        if (hasModule(state, "med_stim") && !pool.medStimUsed) {
+          pool.medStimUsed = true;
+          pool.energy += 1;
+          addLog(state, `💉 Med-Stim Injector: +1⚡ Energy!`);
+        }
         return true;
       }
       if (pool.energy >= 1 && p.hand.some(c => c.starter)) {
@@ -1881,8 +1943,54 @@ function applyAction(state, seatIdx, action) {
         pool.energy -= 1;
         pool.roomUsed = true;
         addLog(state, `${p.name} spent 1⚡ & trashed ${trashed.name} in the Lab.`);
+        if (hasModule(state, "med_stim") && !pool.medStimUsed) {
+          pool.medStimUsed = true;
+          pool.energy += 1;
+          addLog(state, `💉 Med-Stim Injector: +1⚡ Energy!`);
+        }
         return true;
       }
+    }
+    if (room.action === "shield_array" && pool.energy >= 1) {
+      pool.energy -= 1; pool.roomUsed = true;
+      placeShieldInRoom(state, p.roomIdx, "Shield Array", p);
+      return true;
+    }
+    if (room.action === "turret_bay" && pool.energy >= 1) {
+      const nbrs = getNeighbors(p.roomIdx)
+        .map(n => state.rooms[n])
+        .filter(r => !r.breached && (r.threat > 0 || r.egg || r.locked))
+        .sort((a, b) => b.threat - a.threat);
+      if (nbrs.length > 0) {
+        const nr = nbrs[0];
+        pool.energy -= 1; pool.roomUsed = true;
+        if (nr.threat > 0) nr.threat -= 1;
+        else if (nr.egg) nr.egg = false;
+        else if (nr.locked) nr.locked = false;
+        trackAgenda(state, p, "responder");
+        addLog(state, `🔫 ${p.name} fired Turret Bay → cleared 1 hazard in ${nr.name}!`);
+        return true;
+      }
+    }
+    if (room.action === "sensor_hub" && pool.energy >= 1) {
+      const lockedNbr = getNeighbors(p.roomIdx).map(n => state.rooms[n]).find(r => !r.breached && r.locked);
+      if (lockedNbr) {
+        pool.energy -= 1; pool.roomUsed = true;
+        lockedNbr.locked = false;
+        trackAgenda(state, p, "responder");
+        addLog(state, `📡 ${p.name} used Sensor Hub → unlocked ${lockedNbr.name}!`);
+        return true;
+      }
+    }
+    if (room.action === "aux_gen" && room.threat === 0) {
+      pool.energy += 1; pool.roomUsed = true;
+      addLog(state, `⚡ ${p.name} tapped Aux Generator for +1 Energy.`);
+      return true;
+    }
+    if (room.action === "obs_deck" && room.threat === 0) {
+      pool.move += 1; pool.roomUsed = true;
+      addLog(state, `🔭 ${p.name} plotted route from Obs Deck (+1 Move).`);
+      return true;
     }
     if (room.action === "cargo" && (state.players.length === 1 || state.players.some(o => o.idx !== p.idx && !o.escaped && o.roomIdx === p.roomIdx))) {
       pool.energy += 1; pool.roomUsed = true;
