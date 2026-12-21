@@ -1109,7 +1109,10 @@ function triggerFracture(state) {
     { id: "omega", minRounds: 3, name: "Omega Protocol", desc: "ALL rooms ≤ 1 Threat, Reactor & Bridge Shielded at 0 + 2 Data (3+ Act 2 rds).", twist: "+1 Threat hits 3 random rooms!" },
     { id: "beacon_grid", minRounds: 2, name: "Sector Purge", desc: "Bridge, Reactor Core & 5+ other rooms at 0 Threat + 0 Brownouts (2+ Act 2 rds).", twist: "+1 Threat hits 2 random rooms!" },
     { id: "data_sweep", minRounds: 2, name: "Telemetry Lock", desc: "0 Brownout rooms, 0 Blast Doors & 2+ total Data collected (2+ Act 2 rds).", twist: "1 Blast Door slams shut!" },
-    { id: "defense_net", minRounds: 2, name: "Defense Network", desc: "Reactor Core + Shield Array/Turret Bay/Bulkhead Relay Shielded at 0 Threat + 1 Data (2+ Act 2 rds).", twist: "+1 Threat hits 2 random rooms!" }
+    { id: "defense_net", minRounds: 2, name: "Defense Network", desc: "Reactor Core + Shield Array/Turret Bay/Bulkhead Relay Shielded at 0 Threat + 1 Data (2+ Act 2 rds).", twist: "+1 Threat hits 2 random rooms!" },
+    { id: "aux_power", minRounds: 2, name: "Auxiliary Power", desc: "Aux Generator, Coolant Loop & Reactor Core at 0 Threat + 0 Brownouts (2+ Act 2 rds).", twist: "+1 Threat hits Aux Generator & Coolant Loop!" },
+    { id: "deep_scan", minRounds: 2, name: "Deep Scan", desc: "Sensor Hub & Data Vault Shielded at 0 Threat + 2 Data (2+ Act 2 rds).", twist: "+1 Threat hits Sensor Hub & Data Vault!" },
+    { id: "recon_foundry", minRounds: 2, name: "Recon Foundry", desc: "Scrap Foundry & Obs Deck Shielded at 0 Threat + 0 Blast Doors (2+ Act 2 rds).", twist: "+1 Threat hits Scrap Foundry & Obs Deck!" }
   ];
   const isAlive = id => {
     const rm = state.rooms.find(r => r.id === id);
@@ -1125,13 +1128,16 @@ function triggerFracture(state) {
     if (g.id === "reactor_hold" || g.id === "shields" || g.id === "quarantine_win" || g.id === "blackout_hold" || g.id === "evac_hold") return isAlive("reactor");
     if (g.id === "omega" || g.id === "beacon_grid") return isAlive("reactor") && isAlive("bridge");
     if (g.id === "defense_net") return isAlive("reactor") && ["shield_array", "turret_bay", "bulkhead_relay"].some(isAlive);
+    if (g.id === "aux_power") return ["reactor", "aux_gen", "coolant_loop"].every(isAlive);
+    if (g.id === "deep_scan") return ["sensor_hub", "data_vault"].every(isAlive);
+    if (g.id === "recon_foundry") return ["foundry", "obs_deck"].every(isAlive);
     return true;
   });
   const lvl = state.advLevel || 1;
   const byLevel = {
-    1: ["power", "uplink", "quarantine_win", "beacon_grid", "data_sweep"],
-    2: ["meltdown", "relay", "armory_sweep", "defense_net", "data_sweep"],
-    3: ["sweep", "perimeter", "lifesupport"],
+    1: ["power", "uplink", "quarantine_win", "beacon_grid", "data_sweep", "aux_power", "recon_foundry"],
+    2: ["meltdown", "relay", "armory_sweep", "defense_net", "data_sweep", "aux_power", "deep_scan"],
+    3: ["sweep", "perimeter", "lifesupport", "deep_scan", "recon_foundry"],
     4: ["reactor_hold", "blackout_hold", "evac_hold"],
     5: ["contain", "shields", "omega"],
     6: ["contain", "shields", "omega"]
@@ -1193,6 +1199,21 @@ function triggerFracture(state) {
     }
   } else if (tgId === "lifesupport") {
     for (const id of ["hydroponics", "medbay"]) {
+      const rm = state.rooms.find(r => r.id === id && !r.breached);
+      if (rm) addThreatToRoom(state, rm.gridIdx, new Set());
+    }
+  } else if (tgId === "aux_power") {
+    for (const id of ["aux_gen", "coolant_loop"]) {
+      const rm = state.rooms.find(r => r.id === id && !r.breached);
+      if (rm) addThreatToRoom(state, rm.gridIdx, new Set());
+    }
+  } else if (tgId === "deep_scan") {
+    for (const id of ["sensor_hub", "data_vault"]) {
+      const rm = state.rooms.find(r => r.id === id && !r.breached);
+      if (rm) addThreatToRoom(state, rm.gridIdx, new Set());
+    }
+  } else if (tgId === "recon_foundry") {
+    for (const id of ["foundry", "obs_deck"]) {
       const rm = state.rooms.find(r => r.id === id && !r.breached);
       if (rm) addThreatToRoom(state, rm.gridIdx, new Set());
     }
@@ -1360,6 +1381,21 @@ function checkWinLoss(state) {
       const rc = state.rooms.find(r => r.id === "reactor");
       const defRm = ["shield_array", "turret_bay", "bulkhead_relay"].map(id => state.rooms.find(r => r.id === id)).find(r => r && !r.breached);
       teamWon = rc && defRm && !rc.breached && rc.threat === 0 && rc.shields > 0 && defRm.threat === 0 && defRm.shields > 0 && totalData >= 1;
+    } else if (state.teamGoal.id === "aux_power") {
+      teamWon = ["reactor", "aux_gen", "coolant_loop"].every(id => {
+        const rm = state.rooms.find(r => r.id === id);
+        return rm && !rm.breached && rm.threat === 0;
+      }) && (state.brownoutIds || []).length === 0;
+    } else if (state.teamGoal.id === "deep_scan") {
+      teamWon = ["sensor_hub", "data_vault"].every(id => {
+        const rm = state.rooms.find(r => r.id === id);
+        return rm && !rm.breached && rm.threat === 0 && rm.shields > 0;
+      }) && totalData >= 2;
+    } else if (state.teamGoal.id === "recon_foundry") {
+      teamWon = ["foundry", "obs_deck"].every(id => {
+        const rm = state.rooms.find(r => r.id === id);
+        return rm && !rm.breached && rm.threat === 0 && rm.shields > 0;
+      }) && (state.blastDoors || []).length === 0;
     }
     const anchorsOk = state.rooms.every(r => !r.hauntAnchor || r.breached || r.threat === 0);
     if (teamWon && anchorsOk) {
@@ -2671,6 +2707,24 @@ function renderGame() {
         const rc = G.rooms.find(r => r.id === "reactor");
         const rcOk = rc && !rc.breached && rc.threat === 0 && rc.shields > 0 ? 1 : 0;
         tgProg = `Core ${rcOk}/1, ${totalData}/1 Data`;
+      } else if (tg.id === "aux_power") {
+        const ok = ["reactor", "aux_gen", "coolant_loop"].filter(id => {
+          const rm = G.rooms.find(r => r.id === id);
+          return rm && !rm.breached && rm.threat === 0;
+        }).length;
+        tgProg = `${ok}/3 at 0, ${(G.brownoutIds || []).length} Brownout`;
+      } else if (tg.id === "deep_scan") {
+        const ok = ["sensor_hub", "data_vault"].filter(id => {
+          const rm = G.rooms.find(r => r.id === id);
+          return rm && !rm.breached && rm.threat === 0 && rm.shields > 0;
+        }).length;
+        tgProg = `${ok}/2 Shielded+0, ${totalData}/2 Data`;
+      } else if (tg.id === "recon_foundry") {
+        const ok = ["foundry", "obs_deck"].filter(id => {
+          const rm = G.rooms.find(r => r.id === id);
+          return rm && !rm.breached && rm.threat === 0 && rm.shields > 0;
+        }).length;
+        tgProg = `${ok}/2 Shielded+0, ${(G.blastDoors || []).length} Doors`;
       } else if (tg.id === "armory_sweep") {
         const ok = ["armory", "hangar", "airlock"].filter(id => {
           const rm = G.rooms.find(r => r.id === id);
