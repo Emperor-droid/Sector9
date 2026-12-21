@@ -771,8 +771,8 @@ function addThreatToRoom(state, roomIdx, overloadedSet, chainLog = []) {
       chainLog.push(`${room.name} BREACHED (+${colInc} Collapse)`);
     } else {
       room.overloadedOnce = true;
-      room.threat = Math.max(0, limit - 2);
-      addLog(state, `OVERLOAD in ${room.name}! Pressure vented to ${room.threat}. (+${colInc} Collapse)`, "threat");
+      room.threat = 0;
+      addLog(state, `OVERLOAD in ${room.name}! Pressure vented to 0. (+${colInc} Collapse)`, "threat");
       chainLog.push(`${room.name} OVERLOADED (+${colInc} Collapse)`);
     }
     if (state.faction === "alien" && !room.breached) room.egg = true;
