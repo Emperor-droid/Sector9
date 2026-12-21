@@ -470,7 +470,7 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     skipThreatThisTurn: false,
     sealedRoomIdx: null,
     lastHint: "",
-    turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, movedThisTurn: 0, qmDiscountUsed: false, kineticUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false },
+    turnPool: { energy: mutators.includes("overcharged") ? 1 : 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, movedThisTurn: 0, qmDiscountUsed: false, kineticUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false },
     log: [{ text: "Mission started! Survive Act 1 together.", cls: "" }]
   };
   _activeState = state;
@@ -551,6 +551,19 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     const pick = nonBridge[Math.floor(Math.random() * nonBridge.length)];
     addThreatToRoom(state, pick.gridIdx, new Set());
     addLog(state, `☣️ Mutator — Double Surge: Extra ${tTerm(state)} in ${pick.name}!`, "threat");
+  }
+  if (mutators.includes("blast_lock")) {
+    const pairs = [];
+    for (let i = 0; i < state.rooms.length; i++) {
+      for (const n of getNeighbors(i)) {
+        if (i < n) {
+          const dk = doorKey(state.rooms[i].cellIdx, state.rooms[n].cellIdx);
+          if (!state.blastDoors.includes(dk)) pairs.push(dk);
+        }
+      }
+    }
+    for (const dk of shuffle(pairs).slice(0, 2)) state.blastDoors.push(dk);
+    addLog(state, `🚧 Mutator — Lockdown: 2 Blast Doors slammed shut!`, "threat");
   }
   state.boardEvents = [];
   return state;
@@ -3445,7 +3458,11 @@ const MEDALS = [
   { id: "void_slayer", name: "Void Slayer", desc: "Defeat The Void Leviathan (6★)." },
   { id: "apex_hunter", name: "Apex Hunter", desc: "Defeat The Stalker (5★)." },
   { id: "endless_10", name: "Iron Hull", desc: "Survive 10+ rounds in a single run." },
-  { id: "mutator_win", name: "Challenge Accepted", desc: "Win with a Challenge Mutator active." }
+  { id: "mutator_win", name: "Challenge Accepted", desc: "Win with a Challenge Mutator active." },
+  { id: "nightmare_win", name: "Nightmare Survivor", desc: "Win on Level 6 (Nightmare Protocol)." },
+  { id: "flawless", name: "Purifier", desc: "Win an Act 1 Flawless Containment victory." },
+  { id: "sacrifice", name: "Heroic Sacrifice", desc: "Win via Sacrifice at Reactor Core." },
+  { id: "master_cmd", name: "Master Commander", desc: "Defeat all 8 Adversary Factions." }
 ];
 
 function recordMatchResult(state) {
@@ -3479,6 +3496,10 @@ function recordMatchResult(state) {
     if (state.faction === "leviathan") unlock("void_slayer");
     if (state.faction === "stalker") unlock("apex_hunter");
     if ((state.mutators || []).length > 0) unlock("mutator_win");
+    if ((state.advLevel || 1) >= 6) unlock("nightmare_win");
+    if (state.winner.startsWith("FLAWLESS")) unlock("flawless");
+    if (state.winner.startsWith("HEROIC SACRIFICE")) unlock("sacrifice");
+    if (Object.keys(stats.factionWins || {}).length >= Object.keys(FACTIONS).length) unlock("master_cmd");
   }
   saveCareerStats(stats);
 }
