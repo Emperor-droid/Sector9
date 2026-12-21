@@ -524,14 +524,14 @@ input, select {
 .room-tile.overloaded-once { border-color: rgba(249, 115, 22, 0.8); box-shadow: inset 0 0 12px rgba(249, 115, 22, 0.28); }
 .room-tile.sealed-room { border-color: #f43f5e; box-shadow: inset 0 0 14px rgba(244, 63, 94, 0.45); opacity: 0.78; }
 
-.t-pip.on.alien { background: #4ade80; border-color: #bbf7d0; box-shadow: 0 0 7px #4ade80; }
-.t-pip.on.hive { background: #c084fc; border-color: #f3e8ff; box-shadow: 0 0 7px #c084fc; }
-.t-pip.on.aegis { background: #fb923c; border-color: #ffedd5; box-shadow: 0 0 7px #fb923c; }
-.t-pip.on.solar { background: #facc15; border-color: #fef08a; box-shadow: 0 0 7px #facc15; }
-.t-pip.on.stalker { background: #f43f5e; border-color: #fecdd3; box-shadow: 0 0 7px #f43f5e; }
-.t-pip.on.quantum { background: #38bdf8; border-color: #bae6fd; box-shadow: 0 0 7px #38bdf8; }
-.t-pip.on.parasite { background: #2dd4bf; border-color: #ccfbf1; box-shadow: 0 0 7px #2dd4bf; }
-.t-pip.on.leviathan { background: #e11d48; border-color: #ffe4e6; box-shadow: 0 0 9px #e11d48; }
+.t-pip.on.alien { background: #4ade80; border-color: #bbf7d0; box-shadow: 0 0 7px #4ade80; border-radius: 50%; }
+.t-pip.on.hive { background: #c084fc; border-color: #f3e8ff; box-shadow: 0 0 7px #c084fc; border-radius: 50%; }
+.t-pip.on.aegis { background: #fb923c; border-color: #ffedd5; box-shadow: 0 0 7px #fb923c; border-radius: 1px; }
+.t-pip.on.solar { background: #facc15; border-color: #fef08a; box-shadow: 0 0 8px #facc15; border-radius: 50%; }
+.t-pip.on.stalker { background: #f43f5e; border-color: #fecdd3; box-shadow: 0 0 7px #f43f5e; transform: rotate(45deg) scale(0.88); }
+.t-pip.on.quantum { background: #38bdf8; border-color: #bae6fd; box-shadow: 0 0 7px #38bdf8; transform: rotate(45deg) scale(0.88); }
+.t-pip.on.parasite { background: #2dd4bf; border-color: #ccfbf1; box-shadow: 0 0 7px #2dd4bf; border-radius: 50%; }
+.t-pip.on.leviathan { background: #e11d48; border-color: #ffe4e6; box-shadow: 0 0 9px #e11d48; transform: rotate(45deg) scale(0.92); }
 
 .room-mid {
   display: flex;
@@ -995,3 +995,37 @@ body::before {
 .room-tile.fx-clear { animation: fxClearBurst 0.5s ease-out; }
 .room-tile.fx-shield { animation: fxShieldFlash 0.5s ease-out; }
 .room-tile.fx-move { animation: fxMoveFlash 0.45s ease-out; }
+
+/* ENEMY VISUALS: PORTRAITS, INFECTED AURAS & STALKER RANGE */
+.scenario-hdr { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
+.scenario-hdr h3 { margin-bottom: 0 !important; }
+.faction-sub { font-size: 0.72rem; color: #94a3b8; font-weight: 700; }
+.faction-portrait {
+  width: 38px; height: 38px;
+  object-fit: cover;
+  border: 1px solid #f43f5e;
+  border-radius: 3px;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.35);
+  flex-shrink: 0;
+}
+.toast-head { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 6px; }
+.toast-head h4 { margin-bottom: 0 !important; }
+.toast-portrait {
+  width: 36px; height: 36px;
+  object-fit: cover;
+  border: 1px solid #f43f5e;
+  border-radius: 3px;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
+}
+.room-tile.infected.inf-hive { box-shadow: inset 0 0 16px rgba(168, 85, 247, 0.35); }
+.room-tile.infected.inf-solar { box-shadow: inset 0 0 16px rgba(245, 158, 11, 0.35); }
+.room-tile.infected.inf-aegis { box-shadow: inset 0 0 16px rgba(239, 68, 68, 0.35); }
+.room-tile.infected.inf-parasite { box-shadow: inset 0 0 16px rgba(45, 212, 191, 0.35); }
+.room-tile.infected.inf-alien { box-shadow: inset 0 0 16px rgba(34, 197, 94, 0.35); }
+.room-tile.infected.inf-quantum { box-shadow: inset 0 0 16px rgba(56, 189, 248, 0.35); }
+.room-tile.infected.inf-stalker { box-shadow: inset 0 0 16px rgba(244, 63, 94, 0.35); }
+.room-tile.infected.inf-leviathan { box-shadow: inset 0 0 18px rgba(225, 29, 72, 0.45); }
+.room-tile.stalker-range:not(.breached-room) {
+  border-color: rgba(244, 63, 94, 0.7);
+  box-shadow: inset 0 0 14px rgba(244, 63, 94, 0.25), 0 0 10px rgba(244, 63, 94, 0.25);
+}

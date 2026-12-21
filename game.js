@@ -176,14 +176,14 @@ const MARKET_CARDS = [
 ];
 
 const FACTIONS = {
-  hive:  { name: "★☆☆☆☆ Neural Hive Mind", threatTerm: "Corruption", rule: "Entering any 2+ Corruption room discards 1 card from your hand.", intro: "Your space station has been infiltrated by a <strong>Neural Hive Mind</strong>. Psychic Corruption is spreading—watch your movement into infected rooms!", defeat: "The <strong>Neural Hive Mind</strong> overwhelmed Sector Nine! Corruption consumed the station before the crew could escape." },
-  solar: { name: "★★☆☆☆ Solar Flare", threatTerm: "Radiation", rule: "Starting your turn in an unshielded 2+ Radiation room discards 1 card.", intro: "A massive <strong>Solar Flare</strong> is bombarding the station with lethal Radiation! Use Shields and avoid starting turns in unshielded 2+ Radiation rooms.", defeat: "The <strong>Solar Flare</strong> fried Sector Nine's hull! Radiation overwhelmed the station before the crew could escape." },
-  aegis: { name: "★★★☆☆ A.E.G.I.S. AI", threatTerm: "System Breach", rule: "Starts with 1 Locked room. Breach hitting a 2-Breach room Locks it (+1 Move to enter; 1 Clear unlocks).", intro: "The station's AI, <strong>A.E.G.I.S.</strong>, has gone rogue! It is locking down corridors and triggering System Breaches across the decks.", defeat: "<strong>A.E.G.I.S. AI</strong> locked down and destroyed Sector Nine before the crew could escape!" },
-  parasite: { name: "★★★☆☆ The Parasite", threatTerm: "Spores", rule: "Clearing Spores spreads +1 Spores to a random unshielded neighbor! (Shields block spread.)", intro: "A fungal <strong>Parasite</strong> has infested Sector Nine! Clearing Spores scatters them to unshielded neighbors—use Shields as firebreaks!", defeat: "<strong>The Parasite</strong> overtook Sector Nine's life support before the crew could escape!" },
-  alien: { name: "★★★★☆ Alien Swarm", threatTerm: "Infestation", rule: "Starts with 1 Egg. Overloads leave an Egg. Infestation hitting an Egg room Hatches (+1 Infestation to a neighbor)! Egg rooms Overload at 2.", intro: "A <strong>Xenomorph Alien Swarm</strong> has breached the hull! An Egg has already been spotted—keep Infestation away from Egg rooms before they hatch!", defeat: "The <strong>Alien Swarm</strong> overran Sector Nine! The station collapsed under the Infestation before the crew could escape." },
-  quantum: { name: "★★★★☆ Quantum Anomaly", threatTerm: "Distortion", rule: "2 rooms are 🔗 Entangled: Distortion hitting one also hits its partner!", intro: "A <strong>Quantum Anomaly</strong> has entangled Sector Nine! Two rooms are <strong>🔗 Entangled</strong>—Distortion hitting one mirrors into its partner.", defeat: "The <strong>Quantum Anomaly</strong> tore Sector Nine's spacetime apart before the crew could escape!" },
-  stalker: { name: "★★★★★ The Stalker", threatTerm: "Predation", rule: "Acts as a 4th player once per round: stalks 2 rooms toward the nearest player and deals +1 Collapse if it catches you (max 1/round). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew! It takes its own turn at the end of every round, stalking 2 rooms toward the nearest player—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" },
-  leviathan: { name: "★★★★★★ The Void Leviathan", threatTerm: "Entropy", rule: "Every round, strips 1 Shield (or hits Reactor Core if none). Overloads force the active player to discard 1 card!", intro: "An ancient <strong>Void Leviathan</strong> is crushing Sector Nine! It devours Shields every round—or strikes Reactor Core if none remain.", defeat: "<strong>The Void Leviathan</strong> crushed Sector Nine into the void!" }
+  hive:  { name: "★☆☆☆☆ Neural Hive Mind", art: "assets/card_5.jpg", threatTerm: "Corruption", rule: "Entering any 2+ Corruption room discards 1 card from your hand.", intro: "Your space station has been infiltrated by a <strong>Neural Hive Mind</strong>. Psychic Corruption is spreading—watch your movement into infected rooms!", defeat: "The <strong>Neural Hive Mind</strong> overwhelmed Sector Nine! Corruption consumed the station before the crew could escape." },
+  solar: { name: "★★☆☆☆ Solar Flare", art: "assets/faction_solar.jpg", threatTerm: "Radiation", rule: "Starting your turn in an unshielded 2+ Radiation room discards 1 card.", intro: "A massive <strong>Solar Flare</strong> is bombarding the station with lethal Radiation! Use Shields and avoid starting turns in unshielded 2+ Radiation rooms.", defeat: "The <strong>Solar Flare</strong> fried Sector Nine's hull! Radiation overwhelmed the station before the crew could escape." },
+  aegis: { name: "★★★☆☆ A.E.G.I.S. AI", art: "assets/faction_aegis.jpg", threatTerm: "System Breach", rule: "Starts with 1 Locked room. Breach hitting a 2-Breach room Locks it (+1 Move to enter; 1 Clear unlocks).", intro: "The station's AI, <strong>A.E.G.I.S.</strong>, has gone rogue! It is locking down corridors and triggering System Breaches across the decks.", defeat: "<strong>A.E.G.I.S. AI</strong> locked down and destroyed Sector Nine before the crew could escape!" },
+  parasite: { name: "★★★☆☆ The Parasite", art: "assets/faction_parasite.jpg", threatTerm: "Spores", rule: "Clearing Spores spreads +1 Spores to a random unshielded neighbor! (Shields block spread.)", intro: "A fungal <strong>Parasite</strong> has infested Sector Nine! Clearing Spores scatters them to unshielded neighbors—use Shields as firebreaks!", defeat: "<strong>The Parasite</strong> overtook Sector Nine's life support before the crew could escape!" },
+  alien: { name: "★★★★☆ Alien Swarm", art: "assets/card_4.jpg", threatTerm: "Infestation", rule: "Starts with 1 Egg. Overloads leave an Egg. Infestation hitting an Egg room Hatches (+1 Infestation to a neighbor)! Egg rooms Overload at 2.", intro: "A <strong>Xenomorph Alien Swarm</strong> has breached the hull! An Egg has already been spotted—keep Infestation away from Egg rooms before they hatch!", defeat: "The <strong>Alien Swarm</strong> overran Sector Nine! The station collapsed under the Infestation before the crew could escape." },
+  quantum: { name: "★★★★☆ Quantum Anomaly", art: "assets/faction_quantum.jpg", threatTerm: "Distortion", rule: "2 rooms are 🔗 Entangled: Distortion hitting one also hits its partner!", intro: "A <strong>Quantum Anomaly</strong> has entangled Sector Nine! Two rooms are <strong>🔗 Entangled</strong>—Distortion hitting one mirrors into its partner.", defeat: "The <strong>Quantum Anomaly</strong> tore Sector Nine's spacetime apart before the crew could escape!" },
+  stalker: { name: "★★★★★ The Stalker", art: "assets/boss_stalker.jpg", threatTerm: "Predation", rule: "Acts as a 4th player once per round: stalks 2 rooms toward the nearest player and deals +1 Collapse if it catches you (max 1/round). Spend 1 Clear in its room to push it back.", intro: "A relentless <strong>Apex Stalker</strong> is hunting the crew! It takes its own turn at the end of every round, stalking 2 rooms toward the nearest player—use Clear to repel it or Shift rooms to dodge!", defeat: "<strong>The Stalker</strong> hunted down the crew and tore Sector Nine apart!" },
+  leviathan: { name: "★★★★★★ The Void Leviathan", art: "assets/faction_leviathan.jpg", threatTerm: "Entropy", rule: "Every round, strips 1 Shield (or hits Reactor Core if none). Overloads force the active player to discard 1 card!", intro: "An ancient <strong>Void Leviathan</strong> is crushing Sector Nine! It devours Shields every round—or strikes Reactor Core if none remain.", defeat: "<strong>The Void Leviathan</strong> crushed Sector Nine into the void!" }
 };
 
 const AGENDAS = [
@@ -2254,6 +2254,10 @@ function renderGame() {
     if (idx === me.roomIdx) tile.classList.add("my-room");
     else if (adjSet.has(idx) || (G.turnPool.airlockJump && isEdgeRoom(idx))) tile.classList.add("adj-room");
     if (rm.threat >= limit - 1) tile.classList.add("danger");
+    if (rm.threat >= 1 && !rm.breached) tile.classList.add("infected", `inf-${G.faction}`);
+    if (G.faction === "stalker" && G.bossRoomIdx !== null && getNeighbors(G.bossRoomIdx).includes(idx)) {
+      tile.classList.add("stalker-range");
+    }
     if (rm.breached) tile.classList.add("breached-room");
     else if (rm.overloadedOnce) tile.classList.add("overloaded-once");
     if ((G.brownoutIds || []).includes(rm.id)) tile.classList.add("brownout-room");
@@ -2380,6 +2384,18 @@ function renderGame() {
   document.getElementById("action-hint").textContent = G.lastHint || "Play cards from your hand, then click rooms to Move, Clear, or Swap.";
 
   // Scenario & Log
+  const facObj = FACTIONS[G.faction];
+  const sBox = document.getElementById("scenario-box");
+  if (sBox && facObj) {
+    let hdr = sBox.querySelector(".scenario-hdr");
+    if (!hdr) {
+      const h3 = sBox.querySelector("h3");
+      hdr = document.createElement("div");
+      hdr.className = "scenario-hdr";
+      h3.replaceWith(hdr);
+    }
+    hdr.innerHTML = `<img class="faction-portrait" src="${facObj.art}" alt="${facObj.name}" /><div><h3>Mission Status</h3><span class="faction-sub">${facObj.name}</span></div>`;
+  }
   const sDesc = document.getElementById("scenario-desc");
   const escDiv = document.getElementById("escape-progress");
   if (G.gameMode === "endless") {
@@ -2683,9 +2699,13 @@ function renderGame() {
     }
     const ev = window._eventQueue[0];
     if (ev.isAct2) playSfx("act2");
+    const facArt = FACTIONS[G.faction]?.art;
     toast.className = "threat-toast" + (ev.isAct2 ? " act2" : "");
     toast.innerHTML = `
-      <h4>${ev.title}</h4>
+      <div class="toast-head">
+        ${facArt ? `<img class="toast-portrait" src="${facArt}" alt="Threat" />` : ""}
+        <h4>${ev.title}</h4>
+      </div>
       <p>${ev.detail}</p>
       <div class="toast-footer">
         <span>${window._eventQueue.length > 1 ? `${window._eventQueue.length - 1} more alert(s)` : "Board Action"}</span>
