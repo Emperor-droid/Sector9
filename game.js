@@ -130,7 +130,7 @@ const ROOM_TEMPLATES = [
   { id: "armory", name: "Armory", art: "assets/room_4.jpg", rule: "Clear cards -1⚡." },
   { id: "hydroponics", name: "Hydroponics", art: "assets/room_5.jpg", rule: "1⚡ → Draw 1 (2+: -1 card)", action: "hydro" },
   { id: "comms", name: "Comms", art: "assets/room_6.jpg", rule: "1/turn: Peek top Threat.", action: "comms" },
-  { id: "lab", name: "Lab", art: "assets/room_7.jpg", rule: "1/turn: 1⚡ → Trash 1 Starter.", action: "lab" },
+  { id: "lab", name: "Lab", art: "assets/room_7.jpg", rule: "1/turn: 1⚡ Trash | 2⚡ Upgrade.", action: "lab" },
   { id: "cargo", name: "Cargo Bay", art: "assets/room_8.jpg", rule: "1/turn: +1⚡ (ally or Solo).", action: "cargo" },
   { id: "airlock", name: "Airlock", art: "assets/room_9.jpg", rule: "2 Moves → Jump to edge.", action: "airlock" },
   { id: "engines", name: "Engines", art: "assets/room_10.jpg", rule: "1/turn: 2⚡ → Swap room.", action: "engines" },
@@ -165,7 +165,14 @@ const MARKET_CARDS = [
   { name: "Jury-Rigged Jump", blackMarket: true, cost: 2, desc: "Move 3, +1 Swap — +1 Threat here!", art: "assets/card_bm_jump.jpg", effects: { move: 3, swap: 1, selfThreat: 1 } },
   { name: "Neural Override", blackMarket: true, cost: 2, desc: "Draw 2, +1 Energy — +1 Threat here!", art: "assets/card_neural.jpg", effects: { draw: 2, energy: 1, selfThreat: 1 } },
   { name: "Emergency Beacon", blackMarket: true, exhaust: true, cost: 4, desc: "Jump to ally (or +2 Move) — +1 Collapse (Exhausts!)", art: "assets/card_beacon.jpg", effects: { jumpToAlly: 1, addCollapse: 1 } },
-  { name: "Void Capacitor", blackMarket: true, exhaust: true, cost: 5, desc: "+4 Energy — +1 Collapse (Exhausts!)", art: "assets/card_bm_void.jpg", effects: { energy: 4, addCollapse: 1 } }
+  { name: "Void Capacitor", blackMarket: true, exhaust: true, cost: 5, desc: "+4 Energy — +1 Collapse (Exhausts!)", art: "assets/card_bm_void.jpg", effects: { energy: 4, addCollapse: 1 } },
+  // Synergy / Build-Around Cards
+  ...Array(2).fill(null).map(() => ({ name: "Aegis Pulse", cost: 3, isClear: true, desc: "Clear Threat = ⛨ Shields here (min 1)", art: "assets/card_reinforcer.jpg", effects: { shieldBash: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Hazard Pay", cost: 3, desc: "+1⚡ per Threat here (min 1)", art: "assets/card_bm_syphon.jpg", effects: { hazardPay: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Void Echo", cost: 3, desc: "Draw 1, +1⚡ (+1⚡ if card Exhausted)", art: "assets/card_bm_void.jpg", effects: { draw: 1, energy: 1, exhaustBonus: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Momentum Strike", cost: 3, isClear: true, desc: "Clear 1 (Clear 3 if Moved 2+ this turn)", art: "assets/card_hyperdrive.jpg", effects: { momentumStrike: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Field Upgrade", cost: 3, desc: "Upgrade 1 card in hand, +1⚡", art: "assets/card_overclock.jpg", effects: { energy: 1, upgradeInHand: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Salvage Protocol", cost: 4, desc: "Draw 2 (+1⛨ if Discard 5+)", art: "assets/card_scrapper.jpg", effects: { draw: 2, discardShield: 1 } }))
 ];
 
 const FACTIONS = {
@@ -207,6 +214,35 @@ function shuffle(arr) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+function upgradeCardObj(card) {
+  if (!card || card.upgraded) return false;
+  card.upgraded = true;
+  card.name = `${card.name}+`;
+  card.effects = { ...(card.effects || {}) };
+  const keys = [
+    ["clear", "Clear"],
+    ["energy", "⚡ Energy"],
+    ["move", "Move"],
+    ["shield", "⛨ Shield"],
+    ["swap", "Swap"],
+    ["draw", "Draw"]
+  ];
+  let boosted = null;
+  for (const [k, label] of keys) {
+    if (card.effects[k]) {
+      card.effects[k] += 1;
+      boosted = label;
+      break;
+    }
+  }
+  if (!boosted) {
+    card.effects.energy = (card.effects.energy || 0) + 1;
+    boosted = "⚡ Energy";
+  }
+  card.desc = `${card.desc} (★ +1 ${boosted})`;
+  return true;
 }
 
 const SHIP_MODULES = [
@@ -394,10 +430,11 @@ function createInitialGameState(playersInfo, factionKey, advLevel = 1, gameMode 
     eventSeq: 0,
     overloadSeq: 0,
     stasisUsed: false,
+    exhaustedCount: 0,
     skipThreatThisTurn: false,
     sealedRoomIdx: null,
     lastHint: "",
-    turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, qmDiscountUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false },
+    turnPool: { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, movedThisTurn: 0, qmDiscountUsed: false, kineticUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false },
     log: [{ text: "Mission started! Survive Act 1 together.", cls: "" }]
   };
   _activeState = state;
@@ -1396,7 +1433,7 @@ function advanceTurn(state) {
   }
 
   const nextP = state.players[state.turnIndex];
-  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, qmDiscountUsed: false, kineticUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
+  state.turnPool = { energy: 0, move: 0, clear: 0, shield: 0, swap: 0, passiveUsed: false, clearedThisTurn: 0, movedThisTurn: 0, qmDiscountUsed: false, kineticUsed: false, roomUsed: false, firstMoveFree: true, assistUsed: false, airlockJump: false, transitUsed: false };
   if (hasModule(state, "telemetry_hub")) {
     state.turnPool.energy += 1;
     addLog(state, `📡 Telemetry Hub: +1⚡ Energy!`);
@@ -1449,6 +1486,14 @@ function applyAction(state, seatIdx, action) {
     return true;
   }
 
+  if (action.type === "upgradeCard") {
+    const target = p.hand[action.handIdx];
+    if (!target || target.upgraded) return false;
+    upgradeCardObj(target);
+    addLog(state, `★ ${p.name} upgraded ${target.name}!`);
+    return true;
+  }
+
   if (action.type === "pickModule") {
     if (!state.pendingModuleDraft || !state.pendingModuleDraft[action.modIdx]) return false;
     const mod = state.pendingModuleDraft[action.modIdx];
@@ -1474,6 +1519,7 @@ function applyAction(state, seatIdx, action) {
     if (!card) return false;
     if (!card.exhaust) p.discard.push(card);
     else {
+      state.exhaustedCount = (state.exhaustedCount || 0) + 1;
       addLog(state, `⚡ ${card.name} was Exhausted (removed from game)!`);
       if (hasModule(state, "overcharge_coil")) {
         drawCardsForPlayer(p, 1);
@@ -1487,6 +1533,23 @@ function applyAction(state, seatIdx, action) {
     if (card.effects.swap) pool.swap += card.effects.swap;
     if (card.effects.pendingSwap) pool.pendingSwap = (pool.pendingSwap || 0) + card.effects.pendingSwap;
     if (card.effects.topDeckNextBuy) pool.topDeckNextBuy = true;
+    if (card.effects.shieldBash) {
+      const sh = state.rooms[p.roomIdx]?.shields || 0;
+      pool.clear += Math.max(1, sh);
+    }
+    if (card.effects.hazardPay) {
+      const th = state.rooms[p.roomIdx]?.threat || 0;
+      pool.energy += Math.max(1, th);
+    }
+    if (card.effects.exhaustBonus && (state.exhaustedCount || 0) > 0) {
+      pool.energy += 1;
+    }
+    if (card.effects.momentumStrike) {
+      pool.clear += (pool.movedThisTurn || 0) >= 2 ? 3 : 1;
+    }
+    if (card.effects.discardShield && p.discard.length >= 5) {
+      pool.shield += 1;
+    }
     if (card.effects.draw) drawCardsForPlayer(p, card.effects.draw);
     if (card.effects.selfThreat) {
       addThreatToRoom(state, p.roomIdx, new Set());
@@ -1632,6 +1695,7 @@ function applyAction(state, seatIdx, action) {
       if (!freePilot && pool.move < moveCost) return false;
       if (freePilot) pool.firstMoveFree = false;
       else pool.move -= moveCost;
+      pool.movedThisTurn = (pool.movedThisTurn || 0) + 1;
       if (hasModule(state, "kinetic_cap") && !pool.kineticUsed) {
         pool.kineticUsed = true;
         pool.energy += 1;
@@ -1802,13 +1866,23 @@ function applyAction(state, seatIdx, action) {
       addLog(state, `${p.name} peeked Comms: Next Threat is ${state.threatDeck[0].name}.`);
       return true;
     }
-    if (room.action === "lab" && pool.energy >= 1 && p.hand.some(c => c.starter)) {
-      const idx = (action.cardIdx !== undefined && p.hand[action.cardIdx]?.starter) ? action.cardIdx : p.hand.findIndex(c => c.starter);
-      const trashed = p.hand.splice(idx, 1)[0];
-      pool.energy -= 1;
-      pool.roomUsed = true;
-      addLog(state, `${p.name} spent 1⚡ & trashed ${trashed.name} in the Lab.`);
-      return true;
+    if (room.action === "lab") {
+      if (action.labMode === "upgrade" && pool.energy >= 2 && p.hand[action.cardIdx] && !p.hand[action.cardIdx].upgraded) {
+        const upg = p.hand[action.cardIdx];
+        upgradeCardObj(upg);
+        pool.energy -= 2;
+        pool.roomUsed = true;
+        addLog(state, `★ ${p.name} spent 2⚡ & upgraded ${upg.name} in the Lab!`);
+        return true;
+      }
+      if (pool.energy >= 1 && p.hand.some(c => c.starter)) {
+        const idx = (action.cardIdx !== undefined && p.hand[action.cardIdx]?.starter) ? action.cardIdx : p.hand.findIndex(c => c.starter);
+        const trashed = p.hand.splice(idx, 1)[0];
+        pool.energy -= 1;
+        pool.roomUsed = true;
+        addLog(state, `${p.name} spent 1⚡ & trashed ${trashed.name} in the Lab.`);
+        return true;
+      }
     }
     if (room.action === "cargo" && (state.players.length === 1 || state.players.some(o => o.idx !== p.idx && !o.escaped && o.roomIdx === p.roomIdx))) {
       pool.energy += 1; pool.roomUsed = true;
@@ -2255,10 +2329,29 @@ function renderGame() {
     if (useBtn) {
       useBtn.onclick = (e) => {
         e.stopPropagation();
-        if (rm.action === "lab" && me.hand.some(c => c.starter)) {
-          openCardPicker("Lab — Choose a Starter Card to Trash", c => c.starter, (cIdx) => {
-            sendAction({ type: "useRoomPower", cardIdx: cIdx });
-          });
+        if (rm.action === "lab") {
+          const canTrash = G.turnPool.energy >= 1 && me.hand.some(c => c.starter);
+          const canUpg = G.turnPool.energy >= 2 && me.hand.some(c => !c.upgraded);
+          if (canUpg && canTrash) {
+            document.getElementById("modal-title").textContent = "Lab — Choose Operation";
+            document.getElementById("modal-body").innerHTML = `
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <button id="btn-lab-trash" class="btn secondary">🧪 Trash 1 Starter Card (1⚡)</button>
+                <button id="btn-lab-upgrade" class="btn primary">★ Upgrade 1 Card in Hand (2⚡)</button>
+              </div>
+            `;
+            document.getElementById("modal-overlay").classList.remove("hidden");
+            document.getElementById("btn-lab-trash").onclick = () => {
+              openCardPicker("Lab — Choose a Starter Card to Trash (1⚡)", c => c.starter, (cIdx) => sendAction({ type: "useRoomPower", labMode: "trash", cardIdx: cIdx }));
+            };
+            document.getElementById("btn-lab-upgrade").onclick = () => {
+              openCardPicker("Lab — Choose a Card to Upgrade (2⚡)", c => !c.upgraded, (cIdx) => sendAction({ type: "useRoomPower", labMode: "upgrade", cardIdx: cIdx }));
+            };
+          } else if (canUpg) {
+            openCardPicker("Lab — Choose a Card to Upgrade (2⚡)", c => !c.upgraded, (cIdx) => sendAction({ type: "useRoomPower", labMode: "upgrade", cardIdx: cIdx }));
+          } else if (canTrash) {
+            openCardPicker("Lab — Choose a Starter Card to Trash (1⚡)", c => c.starter, (cIdx) => sendAction({ type: "useRoomPower", labMode: "trash", cardIdx: cIdx }));
+          }
         } else {
           sendAction({ type: "useRoomPower" });
         }
@@ -2520,13 +2613,13 @@ function renderGame() {
   me.hand.forEach((c, idx) => {
     const cardEl = document.createElement("div");
     const isNewCard = isNewHandTurn || idx >= prevHandLen;
-    cardEl.className = "hand-card" + (c.blackMarket ? " black-market" : "") + (isNewCard ? " card-new" : "");
+    cardEl.className = "hand-card" + (c.blackMarket ? " black-market" : "") + (c.upgraded ? " upgraded" : "") + (isNewCard ? " card-new" : "");
     if (isNewCard) cardEl.style.animationDelay = `${(isNewHandTurn ? idx : idx - prevHandLen) * 40}ms`;
     cardEl.setAttribute("data-tip", getCardTooltip(c, G));
     cardEl.innerHTML = `
       <img src="${c.art}" alt="${c.name}" />
       <div class="hand-card-body">
-        ${c.blackMarket ? `<span class="bm-tag">Black Market</span>` : (c.exhaust ? `<span class="exhaust-tag">One-Shot Exhaust</span>` : "")}
+        ${c.upgraded ? `<span class="upgrade-tag">★ Upgraded</span>` : (c.blackMarket ? `<span class="bm-tag">Black Market</span>` : (c.exhaust ? `<span class="exhaust-tag">One-Shot Exhaust</span>` : ""))}
         <h4>${c.name}</h4>
         <p>${fmtThreat(c.desc)}</p>
       </div>
@@ -2535,6 +2628,7 @@ function renderGame() {
       if (!isMyTurn || cardEl.classList.contains("card-playing")) return;
       cardEl.classList.add("card-playing");
       const needsTrash = c.effects?.trashStarter;
+      const needsUpgrade = c.effects?.upgradeInHand;
       setTimeout(() => {
         sendAction({ type: "playCard", handIdx: idx });
         if (needsTrash && G) {
@@ -2542,6 +2636,13 @@ function renderGame() {
           if (curMe.hand.some(hc => hc.starter)) {
             openCardPicker("Scrapper — Choose a Starter Card to Trash", hc => hc.starter, (cIdx) => {
               sendAction({ type: "trashCard", handIdx: cIdx });
+            });
+          }
+        } else if (needsUpgrade && G) {
+          const curMe = G.players[getMySeat()];
+          if (curMe.hand.some(hc => !hc.upgraded)) {
+            openCardPicker("Field Upgrade — Choose a Card to Upgrade", hc => !hc.upgraded, (cIdx) => {
+              sendAction({ type: "upgradeCard", handIdx: cIdx });
             });
           }
         }
