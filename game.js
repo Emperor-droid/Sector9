@@ -144,7 +144,10 @@ const ROOM_TEMPLATES = [
   { id: "sensor_hub", name: "Sensor Hub", art: "assets/room_6.jpg", rule: "1/turn: 1⚡ → Unlock 1 neighbor.", action: "sensor_hub" },
   { id: "foundry", name: "Scrap Foundry", art: "assets/room_10.jpg", rule: "Buy Market card here: +1 Move." },
   { id: "aux_gen", name: "Aux Generator", art: "assets/room_1.jpg", rule: "1/turn: +1⚡ (if 0 Threat here).", action: "aux_gen" },
-  { id: "obs_deck", name: "Obs Deck", art: "assets/room_0.jpg", rule: "1/turn: +1 Move (if 0 Threat).", action: "obs_deck" }
+  { id: "obs_deck", name: "Obs Deck", art: "assets/room_0.jpg", rule: "1/turn: +1 Move (if 0 Threat).", action: "obs_deck" },
+  { id: "coolant_loop", name: "Coolant Loop", art: "assets/room_11.jpg", rule: "1/turn: 1⚡ → Cool Reactor (-1).", action: "coolant_loop" },
+  { id: "data_vault", name: "Data Vault", art: "assets/room_7.jpg", rule: "1/turn: 2⚡ → Draw 2 cards.", action: "data_vault" },
+  { id: "bulkhead_relay", name: "Bulkhead Relay", art: "assets/room_9.jpg", rule: "1/turn: 1⚡ → +1 Shield in neighbor.", action: "bulkhead_relay" }
 ];
 
 const MARKET_CARDS = [
@@ -1991,6 +1994,28 @@ function applyAction(state, seatIdx, action) {
       pool.move += 1; pool.roomUsed = true;
       addLog(state, `🔭 ${p.name} plotted route from Obs Deck (+1 Move).`);
       return true;
+    }
+    if (room.action === "coolant_loop" && pool.energy >= 1) {
+      const rc = state.rooms.find(r => r.id === "reactor");
+      if (rc && !rc.breached && rc.threat > 0) {
+        pool.energy -= 1; rc.threat -= 1; pool.roomUsed = true;
+        syncStationEffects(state);
+        addLog(state, `❄️ ${p.name} vented Coolant Loop → cooled Reactor Core (-1)!`);
+        return true;
+      }
+    }
+    if (room.action === "data_vault" && pool.energy >= 2) {
+      pool.energy -= 2; drawCardsForPlayer(p, 2); pool.roomUsed = true;
+      addLog(state, `💾 ${p.name} decrypted Data Vault → drew 2 cards!`);
+      return true;
+    }
+    if (room.action === "bulkhead_relay" && pool.energy >= 1) {
+      const nbrs = getNeighbors(p.roomIdx).map(n => state.rooms[n]).filter(r => !r.breached).sort((a, b) => b.threat - a.threat);
+      if (nbrs.length > 0) {
+        pool.energy -= 1; pool.roomUsed = true;
+        placeShieldInRoom(state, nbrs[0].gridIdx, `Bulkhead Relay (${p.name})`, p);
+        return true;
+      }
     }
     if (room.action === "cargo" && (state.players.length === 1 || state.players.some(o => o.idx !== p.idx && !o.escaped && o.roomIdx === p.roomIdx))) {
       pool.energy += 1; pool.roomUsed = true;
