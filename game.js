@@ -8,7 +8,10 @@ const ROLES = {
   hacker:        { name: "Hacker",        color: "#2dd4bf", avatar: "assets/role_hacker.jpg",        passive: "1/turn: Peek 2 Threats & unlock ANY room (or +1⚡).", sig: { id: "override", name: "Sys Override", desc: "+1 Energy, Move 1", art: "assets/room_6.jpg", cost: 0, effects: { energy: 1, move: 1 } } },
   quartermaster: { name: "Quartermaster", color: "#a78bfa", avatar: "assets/role_quartermaster.jpg", passive: "1/turn: First Market card costs -1⚡ (min 1).", sig: { id: "requisition", name: "Requisition", desc: "+2 Energy", art: "assets/card_0.jpg", cost: 0, effects: { energy: 2 } } },
   smuggler:      { name: "Smuggler",      color: "#fb923c", avatar: "assets/card_bm_syphon.jpg",     passive: "Black Market -1⚡; 1/turn: +1⚡ (+2⚡ in 1+ Threat).", sig: { id: "contraband_run", name: "Blackout Run", desc: "+1 Energy, Draw 1", art: "assets/card_bm_syphon.jpg", cost: 0, effects: { energy: 1, draw: 1 } } },
-  navigator:     { name: "Navigator",     color: "#60a5fa", avatar: "assets/room_9.jpg",           passive: "1/turn: Free Swap with an adjacent room.", sig: { id: "vector_shift", name: "Vector Shift", desc: "Move 1, then +1 Swap", art: "assets/room_10.jpg", cost: 0, effects: { move: 1, pendingSwap: 1 } } }
+  navigator:     { name: "Navigator",     color: "#60a5fa", avatar: "assets/room_9.jpg",           passive: "1/turn: Free Swap with an adjacent room.", sig: { id: "vector_shift", name: "Vector Shift", desc: "Move 1, then +1 Swap", art: "assets/room_10.jpg", cost: 0, effects: { move: 1, pendingSwap: 1 } } },
+  archivist:     { name: "Archivist",     color: "#c084fc", avatar: "assets/role_hacker.jpg",      passive: "1/turn: Draw 1 (+1⚡ if Discard 4+).", sig: { id: "analysis", name: "Analysis", desc: "Draw 2", art: "assets/card_overclock.jpg", cost: 0, effects: { draw: 2 } } },
+  chrono:        { name: "Chrono-Ops",    color: "#818cf8", avatar: "assets/role_pilot.jpg",       passive: "1/turn: Bury top Threat to bottom.", sig: { id: "time_slip", name: "Time Slip", desc: "Move 1, Draw 1", art: "assets/card_warprelay.jpg", cost: 0, effects: { move: 1, draw: 1 } } },
+  containment:   { name: "Containment",   color: "#22d3ee", avatar: "assets/role_engineer.jpg",    passive: "Your current room has +1 Overload Limit.", sig: { id: "stasis_foam", name: "Stasis Foam", desc: "+1 Shield, Clear 1", art: "assets/card_bulkhead.jpg", cost: 0, effects: { shield: 1, clear: 1 } } }
 };
 
 const SVG_ICONS = {
@@ -293,7 +296,10 @@ function makeStarterDeck(roleKey) {
     hacker: [power(), thrust()],
     quartermaster: [power(), power()],
     smuggler: [power(), thrust()],
-    navigator: [thrust(), shift()]
+    navigator: [thrust(), shift()],
+    archivist: [power(), patch()],
+    chrono: [thrust(), power()],
+    containment: [shield(), patch()]
   };
 
   const deck = [
@@ -616,6 +622,7 @@ function getOverloadLimit(state, roomIdx) {
   if (adjCryo) limit += 1;
   if (room.egg) limit -= 1;
   if (room.overloadedOnce) limit -= 1;
+  if ((state.players || []).some(pl => !pl.escaped && pl.role === "containment" && pl.roomIdx === roomIdx)) limit += 1;
   return Math.max(2, limit);
 }
 
@@ -1899,6 +1906,27 @@ function applyAction(state, seatIdx, action) {
       addLog(state, `${p.name} (Navigator) prepped a free Room Swap!`);
       return true;
     }
+    if (p.role === "archivist") {
+      pool.passiveUsed = true;
+      drawCardsForPlayer(p, 1);
+      const gotE = p.discard.length >= 4;
+      if (gotE) pool.energy += 1;
+      addLog(state, `${p.name} (Archivist) drew 1 card${gotE ? " + gained +1⚡ (Discard 4+)" : ""}!`);
+      return true;
+    }
+    if (p.role === "chrono") {
+      pool.passiveUsed = true;
+      if (state.threatDeck.length > 0) {
+        const buried = state.threatDeck.shift();
+        state.threatDeck.push(buried);
+        addLog(state, `${p.name} (Chrono-Ops) buried ${buried.name} to the bottom of the Threat Deck!`);
+        setBoardEvent(state, "CHRONO-OPS SHIFT", `Buried top Threat (${buried.name}) to the bottom of the deck!`, false);
+      } else {
+        pool.energy += 1;
+        addLog(state, `${p.name} (Chrono-Ops) found empty Threat Deck → +1⚡!`);
+      }
+      return true;
+    }
     return false;
   }
 
@@ -2729,7 +2757,7 @@ function renderGame() {
   const hasAllyInRange = G.players.some(o => o.idx !== me.idx && !o.escaped && (o.roomIdx === me.roomIdx || (me.role === "medic" && adjSet.has(o.roomIdx))));
   const undoBtn = document.getElementById("btn-undo");
   if (undoBtn) undoBtn.disabled = !isMyTurn || undoStack.length === 0 || net.mode === "client";
-  document.getElementById("btn-passive").disabled = !isMyTurn || !["engineer", "hacker", "smuggler", "navigator"].includes(me.role) || G.turnPool.passiveUsed;
+  document.getElementById("btn-passive").disabled = !isMyTurn || !["engineer", "hacker", "smuggler", "navigator", "archivist", "chrono"].includes(me.role) || G.turnPool.passiveUsed;
   document.getElementById("btn-assist").disabled = !isMyTurn || G.turnPool.assistUsed || me.hand.length === 0 || !hasAllyInRange;
   const stasisBtn = document.getElementById("btn-stasis");
   stasisBtn.disabled = !isMyTurn || G.stasisUsed || G.turnPool.energy < 3;
