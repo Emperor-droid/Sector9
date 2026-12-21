@@ -186,7 +186,7 @@ const MARKET_CARDS = [
   // Additional Horizontal Market Cards
   ...Array(2).fill(null).map(() => ({ name: "Phase Step", cost: 2, desc: "Move 1, +1 Swap", art: "assets/card_docking.jpg", effects: { move: 1, swap: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Purge Wave", cost: 5, isClear: true, desc: "Clear 3 Threat", art: "assets/card_plasma.jpg", effects: { clear: 3 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Energy Relay", cost: 3, desc: "+1⚡, Draw 1, +1⛨ Shield", art: "assets/card_solar.jpg", effects: { energy: 1, draw: 1, shield: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Energy Relay", cost: 4, desc: "+1⚡, Draw 1, +1⛨ Shield", art: "assets/card_solar.jpg", effects: { energy: 1, draw: 1, shield: 1 } })),
   ...Array(2).fill(null).map(() => ({ name: "Quantum Shift", cost: 4, desc: "+2 Swap, +1⚡ Energy", art: "assets/card_warprelay.jpg", effects: { swap: 2, energy: 1 } })),
   { name: "Reactor Siphon", blackMarket: true, cost: 2, desc: "+3⚡ Energy — +1 Threat here!", art: "assets/card_hazardpay.jpg", effects: { energy: 3, selfThreat: 1 } }
 ];
