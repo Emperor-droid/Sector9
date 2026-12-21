@@ -167,12 +167,12 @@ const MARKET_CARDS = [
   { name: "Emergency Beacon", blackMarket: true, exhaust: true, cost: 4, desc: "Jump to ally (or +2 Move) — +1 Collapse (Exhausts!)", art: "assets/card_beacon.jpg", effects: { jumpToAlly: 1, addCollapse: 1 } },
   { name: "Void Capacitor", blackMarket: true, exhaust: true, cost: 5, desc: "+4 Energy — +1 Collapse (Exhausts!)", art: "assets/card_bm_void.jpg", effects: { energy: 4, addCollapse: 1 } },
   // Synergy / Build-Around Cards
-  ...Array(2).fill(null).map(() => ({ name: "Aegis Pulse", cost: 3, isClear: true, desc: "Clear Threat = ⛨ Shields here (min 1)", art: "assets/card_reinforcer.jpg", effects: { shieldBash: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Hazard Pay", cost: 3, desc: "+1⚡ per Threat here (min 1)", art: "assets/card_bm_syphon.jpg", effects: { hazardPay: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Void Echo", cost: 3, desc: "Draw 1, +1⚡ (+1⚡ if card Exhausted)", art: "assets/card_bm_void.jpg", effects: { draw: 1, energy: 1, exhaustBonus: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Momentum Strike", cost: 3, isClear: true, desc: "Clear 1 (Clear 3 if Moved 2+ this turn)", art: "assets/card_hyperdrive.jpg", effects: { momentumStrike: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Field Upgrade", cost: 3, desc: "Upgrade 1 card in hand, +1⚡", art: "assets/card_overclock.jpg", effects: { energy: 1, upgradeInHand: 1 } })),
-  ...Array(2).fill(null).map(() => ({ name: "Salvage Protocol", cost: 4, desc: "Draw 2 (+1⛨ if Discard 5+)", art: "assets/card_scrapper.jpg", effects: { draw: 2, discardShield: 1 } }))
+  ...Array(2).fill(null).map(() => ({ name: "Aegis Pulse", cost: 3, isClear: true, desc: "Clear Threat = ⛨ Shields here (min 1)", art: "assets/card_aegispulse.jpg", effects: { shieldBash: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Hazard Pay", cost: 3, desc: "+1⚡ per Threat here (min 1)", art: "assets/card_hazardpay.jpg", effects: { hazardPay: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Void Echo", cost: 3, desc: "Draw 1, +1⚡ (+1⚡ if card Exhausted)", art: "assets/card_voidecho.jpg", effects: { draw: 1, energy: 1, exhaustBonus: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Momentum Strike", cost: 3, isClear: true, desc: "Clear 1 (Clear 3 if Moved 2+ this turn)", art: "assets/card_momentum.jpg", effects: { momentumStrike: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Field Upgrade", cost: 3, desc: "Upgrade 1 card in hand, +1⚡", art: "assets/card_fieldupgrade.jpg", effects: { energy: 1, upgradeInHand: 1 } })),
+  ...Array(2).fill(null).map(() => ({ name: "Salvage Protocol", cost: 4, desc: "Draw 2 (+1⛨ if Discard 5+)", art: "assets/card_salvage.jpg", effects: { draw: 2, discardShield: 1 } }))
 ];
 
 const FACTIONS = {
